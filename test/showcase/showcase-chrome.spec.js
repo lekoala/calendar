@@ -344,6 +344,9 @@ test("a seeded fully-booked day shows red, and no day mixes markers", async ({ p
   await openPanel(page);
   // The fixture puts it a week out, on the first opening day from there.
   const fullIso = openDayFrom((await anchorDate(page)).add({ days: 6 })).toString();
+  // Late in a month the +6 fixture can fall outside the six-week mini grid;
+  // navigate to it to assert the seeded verdict, not the calendar month.
+  await gotoDate(page, fullIso);
   expect(await miniVerdict(page, fullIso)).toBe("full");
   // One verdict per day is structural now: a cell carries a single marker and
   // that marker carries a single state, so "green and red at once" cannot be
@@ -526,9 +529,6 @@ test("the mini month names its verdict in the accessible name", async ({ page })
   await page.goto("/demo/showcase.html");
   await expect(page.locator(".cv-event").first()).toBeVisible();
   await openPanel(page);
-  // The seeded fully-booked day, a week out, reads red aloud.
-  const fullIso = openDayFrom((await anchorDate(page)).add({ days: 6 })).toString();
-  await expect(page.locator(mini.day(fullIso))).toHaveAttribute("aria-label", /fully booked/);
   // A closed Saturday is named closed.
   await expect(page.locator(mini.verdict("closed")).first()).toHaveAttribute("aria-label", /closed/);
   // An open day is named free, and the anchor names itself as the anchor.
@@ -536,6 +536,12 @@ test("the mini month names its verdict in the accessible name", async ({ page })
   await expect(page.locator(mini.anchor)).toHaveAttribute("aria-label", /shown in the agenda$/);
   // Today keeps the component's own marker, which the anchor never borrows.
   await expect(page.locator('#mini td[aria-current="date"]')).toHaveCount(1);
+  // The seeded fully-booked day, a week out, reads red aloud. Asserted last
+  // because late in a month it falls outside the six-week mini grid and only
+  // the navigation brings it into view.
+  const fullIso = openDayFrom((await anchorDate(page)).add({ days: 6 })).toString();
+  await gotoDate(page, fullIso);
+  await expect(page.locator(mini.day(fullIso))).toHaveAttribute("aria-label", /fully booked/);
 });
 test("the live strip reports the visible range", async ({ page }) => {
   await page.goto("/demo/showcase.html");
