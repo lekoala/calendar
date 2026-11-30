@@ -572,7 +572,7 @@ function roomRow(room) {
   const count = document.createElement("span");
   count.className = "sc-count-mini";
   count.textContent = String(
-    inCurrentRange(visibleStore().filter((event) => event.resourceId === room.id)).length,
+    inCurrentRange(kindVisibleStore().filter((event) => event.resourceId === room.id)).length,
   );
   label.append(input, text, count);
   item.append(label);

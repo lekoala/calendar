@@ -588,9 +588,32 @@ function frozenDayReason(iso) {
   return beforeToday(iso) ? "That day is already over — its bookings stay put." : null;
 }
 
+/**
+ * The kind filter on its own: the room filter answers a different question,
+ * so the sidebar can keep counting a room's bookings while that room is off.
+ */
+function kindVisibleStore() {
+  return store.filter((item) => activeKinds.has(item.extendedProps?.kind ?? "review"));
+}
+
+/**
+ * The projection the core is given. Two application filters decide it: the
+ * kind legend and the room list.
+ *
+ * The room filter cannot be left to the resource columns. A combined view
+ * draws one column per date and every room's events in it, so an unchecked
+ * room has no column to remove - the bookings themselves have to leave.
+ * Applying it here gives both families of views the same answer, and an
+ * event without a `resourceId` belongs to no room, so it stays.
+ */
 function visibleStore() {
-  return store
-    .filter((item) => activeKinds.has(item.extendedProps?.kind ?? "review"))
+  return kindVisibleStore()
+    .filter(
+      (item) =>
+        item.resourceId === undefined ||
+        item.resourceId === null ||
+        activeRooms.has(item.resourceId),
+    )
     .map((item) => {
       // Two read-only doors share one shape, and `frozenReason()` is the
       // single place that decides which one applies. The core then never
@@ -1063,4 +1086,4 @@ function todayIso() {
 function beforeToday(iso) {
   return String(iso).slice(0, 10) < todayIso();
 }
-globalThis.ShowcaseFoundation = { makeRandom, visibleDay, openDayFrom, seedStore, daysToString, stamp, clock, wallClock, wallMinutesOf, wallMinutes, sleep, asDate, isoWeekday, isLocked, frozenReason, frozenDayReason, visibleStore, inCurrentRange, blockedRangesOn, extraRangesOn, contextBackgrounds, availabilityLocation, violation, sameSlot, occupancyReason, blockedReason, addExtraBackground, refreshBackgrounds, effectiveLocale, buildFormatters, roomTitle, icon, nowStamp, todayIso, beforeToday };
+globalThis.ShowcaseFoundation = { makeRandom, visibleDay, openDayFrom, seedStore, daysToString, stamp, clock, wallClock, wallMinutesOf, wallMinutes, sleep, asDate, isoWeekday, isLocked, frozenReason, frozenDayReason, kindVisibleStore, visibleStore, inCurrentRange, blockedRangesOn, extraRangesOn, contextBackgrounds, availabilityLocation, violation, sameSlot, occupancyReason, blockedReason, addExtraBackground, refreshBackgrounds, effectiveLocale, buildFormatters, roomTitle, icon, nowStamp, todayIso, beforeToday };

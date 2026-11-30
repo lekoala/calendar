@@ -401,6 +401,48 @@ test("room and kind filters change what the core is given", async ({ page }) => 
   await expect(page.locator('.cv-event[data-kind="deadline"]')).toHaveCount(0);
   expect(await page.locator(".cv-event").count()).toBeLessThan(before);
 });
+test("the room filter empties combined views, not only resource columns", async ({ page }) => {
+  await page.goto("/demo/showcase.html");
+  await expect(page.locator(".cv-event").first()).toBeVisible();
+  await openPanel(page);
+
+  // A combined view draws every room in one date column, so the core has no
+  // resource column to drop: the events themselves have to leave the data it
+  // is given. The list runs the same projection through another renderer.
+  for (const [view, selector] of [
+    ["week", ".cv-event"],
+    ["list", ".cv-list-event"],
+  ]) {
+    await setView(page, view);
+    await expect(page.locator(selector).first()).toBeVisible();
+    const roomAIds = await page.evaluate(() =>
+      /** @type {any} */ (document.querySelector("calendar-view")).events
+        .filter((/** @type {any} */ event) => event.resourceId === "room-a")
+        .map((/** @type {any} */ event) => event.id),
+    );
+    expect(roomAIds.length).toBeGreaterThan(0);
+
+    await page.locator('#room-list input[data-room-id="room-a"]').uncheck();
+    await flushRender(page);
+    for (const id of roomAIds) {
+      await expect(page.locator(`[data-event-id="${id}"]`)).toHaveCount(0);
+    }
+    await expect(page.locator(selector).first()).toBeVisible();
+
+    // No room at all is no event. A filter that only removes columns would
+    // leave the whole week on screen here.
+    for (const id of ["room-b", "room-c"]) {
+      await page.locator(`#room-list input[data-room-id="${id}"]`).uncheck();
+    }
+    await flushRender(page);
+    await expect(page.locator(selector)).toHaveCount(0);
+
+    for (const id of ["room-a", "room-b", "room-c"]) {
+      await page.locator(`#room-list input[data-room-id="${id}"]`).check();
+    }
+    await flushRender(page);
+  }
+});
 test("the room master toggle reads indeterminate, and no room is no verdict", async ({ page }) => {
   await page.goto("/demo/showcase.html");
   await expect(page.locator(".cv-event").first()).toBeVisible();
