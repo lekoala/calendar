@@ -4204,12 +4204,23 @@
     if (!Array.isArray(value)) {
       throw new TypeError(`${kind} classNames must be an array of strings`);
     }
-    return Array.from(value, (name) => String(name));
+    for (const name of value) {
+      if (typeof name !== "string") {
+        throw new TypeError(`${kind} classNames must be an array of strings`);
+      }
+    }
+    return [...value];
+  }
+  function isPlainObject(value) {
+    if (value === null || typeof value !== "object")
+      return false;
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === Object.prototype || prototype === null;
   }
   function normalizeExtendedProps(value, kind) {
     if (value == null)
       return {};
-    if (typeof value !== "object" || Array.isArray(value)) {
+    if (!isPlainObject(value)) {
       throw new TypeError(`${kind} extendedProps must be a plain object`);
     }
     return { ...value };
@@ -6201,7 +6212,7 @@
     }
     let eventNodes = new Map;
     const gestureDisposers = new Map;
-    const longPressDisposers = new Set;
+    const longPressDisposers = new Map;
     const previewingNodes = new Set;
     let previousEvents = events;
     const segmentKey = (event, column) => JSON.stringify([event.id, column.date.toString(), column.resource?.id ?? null]);
@@ -6249,7 +6260,7 @@
           clientY: nativeEvent.clientY
         }, nativeEvent);
       });
-      longPressDisposers.add(watchLongPress(node, (press) => {
+      longPressDisposers.set(node, watchLongPress(node, (press) => {
         dispatchContextMenu(node, {
           event,
           date: column.date,
@@ -6884,7 +6895,7 @@
             clientY: nativeEvent.clientY
           }, nativeEvent);
         });
-        longPressDisposers.add(watchLongPress(body, (press) => {
+        longPressDisposers.set(body, watchLongPress(body, (press) => {
           selecting = null;
           ghost?.remove();
           ghost = null;
@@ -6932,6 +6943,8 @@
     function removeTimedNode(node) {
       gestureDisposers.get(node)?.();
       gestureDisposers.delete(node);
+      longPressDisposers.get(node)?.();
+      longPressDisposers.delete(node);
       node.remove();
     }
     function update(nextEvents, nextNow) {
@@ -6990,7 +7003,7 @@
       for (const disposeGesture of gestureDisposers.values())
         disposeGesture();
       gestureDisposers.clear();
-      for (const disposeLongPress of longPressDisposers)
+      for (const disposeLongPress of longPressDisposers.values())
         disposeLongPress();
       longPressDisposers.clear();
       allDay.dispose?.();
@@ -7057,23 +7070,24 @@
     return a.eventSource === b.eventSource && a.backgroundSource === b.backgroundSource && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
   }
   function requirePositiveNumber(name, value) {
-    const number = Number(value);
-    if (!Number.isFinite(number) || number <= 0) {
+    if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
       throw new TypeError(`configure: ${name} must be a finite number > 0`);
     }
-    return number;
   }
   function requireDuration(name, value) {
+    const shapeOk = value instanceof Temporal2.Duration || value !== null && typeof value === "object" && !Array.isArray(value) && typeof value.minutes === "number";
+    if (!shapeOk) {
+      throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes: number }`);
+    }
     let minutes;
     try {
       minutes = durationMinutes(value);
     } catch {
-      throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes } duration`);
+      throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes: number }`);
     }
-    if (!Number.isFinite(minutes) || minutes <= 0) {
-      throw new TypeError(`configure: ${name} must resolve to a positive number of minutes`);
+    if (!Number.isInteger(minutes) || minutes <= 0) {
+      throw new TypeError(`configure: ${name} must resolve to a positive whole number of minutes`);
     }
-    return value instanceof Temporal2.Duration ? value : Temporal2.Duration.from({ minutes });
   }
   function validateConfigOptions(options) {
     const present = (name) => (name in options) && options[name] != null;
@@ -7087,28 +7101,37 @@
       requireDuration("defaultTimedEventDuration", options.defaultTimedEventDuration);
     }
     if (present("monthEventLimit")) {
-      const limit = Number(options.monthEventLimit);
-      if (!Number.isInteger(limit) || limit < 0) {
-        throw new TypeError("configure: monthEventLimit must be an integer >= 0");
+      const limit = options.monthEventLimit;
+      if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 0) {
+        throw new TypeError("configure: monthEventLimit must be a safe integer >= 0");
       }
     }
     if (present("dayCount")) {
-      const count = Number(options.dayCount);
-      if (!Number.isInteger(count) || count < 1) {
-        throw new TypeError("configure: dayCount must be a positive integer");
+      const count = options.dayCount;
+      if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) {
+        throw new TypeError("configure: dayCount must be a safe integer >= 1");
       }
     }
     if (present("firstDay")) {
-      const day = Number(options.firstDay);
-      if (!Number.isInteger(day) || day < 0 || day > 7) {
+      const day = options.firstDay;
+      if (typeof day !== "number" || !Number.isSafeInteger(day) || day < 0 || day > 7) {
         throw new TypeError("configure: firstDay must be an ISO weekday 1-7 (0 is Sunday)");
       }
     }
     if (present("hiddenDays")) {
       const days = options.hiddenDays;
-      if (!Array.isArray(days) || days.some((day) => !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 7)) {
+      if (!Array.isArray(days) || days.some((day) => typeof day !== "number" || !Number.isSafeInteger(day) || day < 0 || day > 7)) {
         throw new TypeError("configure: hiddenDays must be an array of ISO weekdays 0-7");
       }
+    }
+    if (present("editable") && typeof options.editable !== "boolean") {
+      throw new TypeError("configure: editable must be a boolean");
+    }
+    if (present("allDaySlot") && typeof options.allDaySlot !== "boolean") {
+      throw new TypeError("configure: allDaySlot must be a boolean");
+    }
+    if (present("listBackgrounds") && typeof options.listBackgrounds !== "boolean" && typeof options.listBackgrounds !== "function") {
+      throw new TypeError("configure: listBackgrounds must be a boolean or a predicate function");
     }
     if (present("timeZone")) {
       const zone = options.timeZone;
@@ -7297,8 +7320,7 @@
       }
     }
     set date(value) {
-      toPlainDate(value);
-      this.gotoDate(value);
+      this.gotoDate(toPlainDate(value));
     }
     get events() {
       return [...this.#events];
@@ -7907,8 +7929,8 @@
           return;
         }
         const [events, backgrounds] = result;
-        const nextEvents = eventSource ? normalizeCollection(events ?? [], normalizeEvent, "Event") : null;
-        const nextBackgrounds = backgroundSource ? normalizeCollection(backgrounds ?? [], normalizeBackground, "Background") : null;
+        const nextEvents = eventSource ? normalizeCollection(events, normalizeEvent, "Event") : null;
+        const nextBackgrounds = backgroundSource ? normalizeCollection(backgrounds, normalizeBackground, "Background") : null;
         if (nextEvents) {
           this.#placementTickets.clear();
           this.#events = nextEvents;
@@ -7992,11 +8014,8 @@
     }
     #options() {
       const bounds = resolveSlotBounds(this.getAttribute("slot-min") ?? "", this.getAttribute("slot-max") ?? "", DEFAULTS);
-      const positiveOr = (value, fallback) => {
-        const number = Number(value);
-        return Number.isFinite(number) && number > 0 ? number : fallback;
-      };
-      const monthLimit = Number(this.#config.monthEventLimit ?? 3);
+      const positiveOr = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+      const monthLimit = this.#config.monthEventLimit ?? 3;
       return {
         timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
         locale: this.#resolveLocale(),

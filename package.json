@@ -50,7 +50,7 @@
     "typecheck": "tsc -p jsconfig.json",
     "types": "tsc -p tsconfig.types.json",
     "test": "bun test test/core test/sync",
-    "test:syntax": "node --check src/calendar-view.js && node --check src/index.js && node --check src/define.js && node --check demo/showcase.js && node --check demo/showcase-chrome.js && node --check demo/showcase-foundation.js && node --check demo/showcase-overlays.js && node --check demo/showcase-placement.js && node --check demo/showcase-tools.js && node --check demo/sync-adapter.js && node --check demo/workbench.js",
+    "test:syntax": "bun scripts/check-syntax.js",
     "test:types": "tsc -p test/types/tsconfig.json",
     "test:browser": "bun run sync && playwright test test/browser --project chromium",
     "test:browser:headed": "bun run sync && playwright test test/browser --project chromium --headed",

@@ -156,8 +156,9 @@ function normalizeId(value, kind) {
 }
 
 /**
- * `classNames` must be an array when provided. Silently iterating a string
- * would turn `"cv-x"` into `['c', 'v', '-', 'x']`, corrupting every class.
+ * `classNames` must be an array of strings when provided. Silently
+ * iterating a string would turn `"cv-x"` into `['c', 'v', '-', 'x']`, and
+ * coercing elements would disguise the same class of caller bug.
  *
  * @param {unknown} value
  * @param {string} kind
@@ -168,13 +169,34 @@ function normalizeClassNames(value, kind) {
   if (!Array.isArray(value)) {
     throw new TypeError(`${kind} classNames must be an array of strings`);
   }
-  return Array.from(value, (name) => String(name));
+  for (const name of value) {
+    if (typeof name !== "string") {
+      throw new TypeError(`${kind} classNames must be an array of strings`);
+    }
+  }
+  return [...value];
+}
+
+/**
+ * True for values created by an object literal, `new Object()` or
+ * `Object.create(null)` — the shapes whose own enumerable keys a spread
+ * actually preserves. A `Map`/`Set`/class instance would spread to almost
+ * nothing and silently lose its content, so it is not a plain object here.
+ *
+ * @param {unknown} value
+ * @returns {boolean}
+ */
+function isPlainObject(value) {
+  if (value === null || typeof value !== "object") return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
 }
 
 /**
  * `extendedProps` is opaque application metadata held in one plain object.
- * Anything else (a string spread into indexed keys, an array) is a caller
- * bug that should fail loudly instead of being reinterpreted.
+ * Anything else (a string spread into indexed keys, an array, a `Map`
+ * losing its entries) is a caller bug that should fail loudly instead of
+ * being reinterpreted.
  *
  * @param {unknown} value
  * @param {string} kind
@@ -182,7 +204,7 @@ function normalizeClassNames(value, kind) {
  */
 function normalizeExtendedProps(value, kind) {
   if (value == null) return {};
-  if (typeof value !== "object" || Array.isArray(value)) {
+  if (!isPlainObject(value)) {
     throw new TypeError(`${kind} extendedProps must be a plain object`);
   }
   return { ...value };

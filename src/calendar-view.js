@@ -76,42 +76,53 @@ function sameSourceScope(a, b) {
  * Entry validation for `configure()`: invalid options fail synchronously at
  * configuration time instead of surfacing as a crashed or wedged render on
  * the next frame. Attributes keep their softer path (warn/fallback) because
- * markup cannot throw; everything set from code is held to this contract.
+ * markup cannot throw; everything set from code is held to this contract —
+ * with explicit types, not coercion: `pxPerMinute: true` or `dayCount: "7"`
+ * are rejected, never reinterpreted through `Number(...)`.
  *
  * @param {string} name
  * @param {unknown} value
- * @returns {number}
+ * @returns {void}
  */
 function requirePositiveNumber(name, value) {
-  const number = Number(value);
-  if (!Number.isFinite(number) || number <= 0) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
     throw new TypeError(`configure: ${name} must be a finite number > 0`);
   }
-  return number;
 }
 
 /**
- * Durations are accepted as `Temporal.Duration` or `{ minutes }` and must
- * resolve to a positive minute count without a relative-to anchor:
- * calendar-unit durations (`{ months: 1 }`) are rejected here instead of
- * throwing inside a later render.
+ * Durations are accepted as `Temporal.Duration` or `{ minutes: number }`
+ * and must resolve to a *positive integer* number of minutes without a
+ * relative-to anchor. Whole minutes are the contract because every
+ * consumer adds `{ minutes }` fields, which Temporal requires to be
+ * integers: a 90-second snap step would throw mid-interaction instead of
+ * failing here. Calendar-unit durations (`{ months: 1 }`) are rejected
+ * for the same reason.
  *
  * @param {string} name
  * @param {unknown} value
- * @returns {Temporal.Duration}
+ * @returns {void}
  */
 function requireDuration(name, value) {
+  const shapeOk =
+    value instanceof Temporal.Duration ||
+    (value !== null &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      typeof (/** @type {{ minutes?: unknown }} */ (value).minutes) === "number");
+  if (!shapeOk) {
+    throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes: number }`);
+  }
   /** @type {number} */
   let minutes;
   try {
     minutes = durationMinutes(/** @type {Temporal.Duration | { minutes: number }} */ (value));
   } catch {
-    throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes } duration`);
+    throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes: number }`);
   }
-  if (!Number.isFinite(minutes) || minutes <= 0) {
-    throw new TypeError(`configure: ${name} must resolve to a positive number of minutes`);
+  if (!Number.isInteger(minutes) || minutes <= 0) {
+    throw new TypeError(`configure: ${name} must resolve to a positive whole number of minutes`);
   }
-  return value instanceof Temporal.Duration ? value : Temporal.Duration.from({ minutes });
 }
 
 /**
@@ -132,22 +143,22 @@ function validateConfigOptions(options) {
     requireDuration("defaultTimedEventDuration", options.defaultTimedEventDuration);
   }
   if (present("monthEventLimit")) {
-    const limit = Number(options.monthEventLimit);
-    if (!Number.isInteger(limit) || limit < 0) {
-      throw new TypeError("configure: monthEventLimit must be an integer >= 0");
+    const limit = options.monthEventLimit;
+    if (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit < 0) {
+      throw new TypeError("configure: monthEventLimit must be a safe integer >= 0");
     }
   }
   if (present("dayCount")) {
-    // A positive integer is the whole contract: it is what guarantees the
-    // rolling date collector terminates. No arbitrary ceiling is imposed.
-    const count = Number(options.dayCount);
-    if (!Number.isInteger(count) || count < 1) {
-      throw new TypeError("configure: dayCount must be a positive integer");
+    // A safe positive integer is the whole contract: it is what guarantees
+    // the rolling date collector terminates. No business ceiling is imposed.
+    const count = options.dayCount;
+    if (typeof count !== "number" || !Number.isSafeInteger(count) || count < 1) {
+      throw new TypeError("configure: dayCount must be a safe integer >= 1");
     }
   }
   if (present("firstDay")) {
-    const day = Number(options.firstDay);
-    if (!Number.isInteger(day) || day < 0 || day > 7) {
+    const day = options.firstDay;
+    if (typeof day !== "number" || !Number.isSafeInteger(day) || day < 0 || day > 7) {
       throw new TypeError("configure: firstDay must be an ISO weekday 1-7 (0 is Sunday)");
     }
   }
@@ -155,10 +166,23 @@ function validateConfigOptions(options) {
     const days = options.hiddenDays;
     if (
       !Array.isArray(days) ||
-      days.some((day) => !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 7)
+      days.some((day) => typeof day !== "number" || !Number.isSafeInteger(day) || day < 0 || day > 7)
     ) {
       throw new TypeError("configure: hiddenDays must be an array of ISO weekdays 0-7");
     }
+  }
+  if (present("editable") && typeof options.editable !== "boolean") {
+    throw new TypeError("configure: editable must be a boolean");
+  }
+  if (present("allDaySlot") && typeof options.allDaySlot !== "boolean") {
+    throw new TypeError("configure: allDaySlot must be a boolean");
+  }
+  if (
+    present("listBackgrounds") &&
+    typeof options.listBackgrounds !== "boolean" &&
+    typeof options.listBackgrounds !== "function"
+  ) {
+    throw new TypeError("configure: listBackgrounds must be a boolean or a predicate function");
   }
   if (present("timeZone")) {
     const zone = options.timeZone;
@@ -556,11 +580,11 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {Temporal.PlainDate | string} value */
   set date(value) {
-    // Validate synchronously: `gotoDate` is async, so delegating blindly
-    // would turn a mistyped assignment into an unhandled rejection instead
-    // of the throw a property set should produce.
-    toPlainDate(value);
-    void this.gotoDate(value);
+    // Validate synchronously and hand the parsed date over: `gotoDate` is
+    // async, so delegating blindly would turn a mistyped assignment into
+    // an unhandled rejection instead of the throw a property set should
+    // produce. Passing the `PlainDate` itself avoids parsing twice.
+    void this.gotoDate(toPlainDate(value));
   }
 
   get events() {
@@ -1542,9 +1566,13 @@ export class CalendarViewElement extends HTMLElement {
       // Normalize both collections before touching state: a malformed payload
       // must leave the previous events *and* backgrounds intact, so a rejected
       // refetch never publishes a half-updated calendar.
-      const nextEvents = eventSource ? normalizeCollection(events ?? [], normalizeEvent, "Event") : null;
+      // No `?? []` here: an active source that resolves to null/undefined
+      // forgot its return value, which is a load error — not an explicit
+      // empty result. (The direct setters keep their `?? []`: assigning
+      // `calendar.events = null` is an intentional clear.)
+      const nextEvents = eventSource ? normalizeCollection(events, normalizeEvent, "Event") : null;
       const nextBackgrounds = backgroundSource
-        ? normalizeCollection(backgrounds ?? [], normalizeBackground, "Background")
+        ? normalizeCollection(backgrounds, normalizeBackground, "Background")
         : null;
       // Each collection is replaced only by its own source. Reading the
       // other one before the await and writing it back here would undo the
@@ -1693,11 +1721,9 @@ export class CalendarViewElement extends HTMLElement {
     );
     // `configure()` validates at entry; these fallbacks only keep a bad
     // value that somehow reached state from wedging the render loop.
-    const positiveOr = (/** @type {unknown} */ value, /** @type {number} */ fallback) => {
-      const number = Number(value);
-      return Number.isFinite(number) && number > 0 ? number : fallback;
-    };
-    const monthLimit = Number(this.#config.monthEventLimit ?? 3);
+    const positiveOr = (/** @type {unknown} */ value, /** @type {number} */ fallback) =>
+      typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
+    const monthLimit = this.#config.monthEventLimit ?? 3;
     return {
       timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
       locale: this.#resolveLocale(),

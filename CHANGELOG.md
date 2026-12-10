@@ -15,7 +15,9 @@
   wrong position in the grid. `minutes` remains authoritative there.
 * `configure()` validates synchronously and rejects invalid numeric,
   duration, weekday, time zone and hook options with a `TypeError` before
-  merging, instead of failing inside a later render.
+  merging, instead of failing inside a later render. Values are type-checked
+  without coercion (`dayCount: "7"` is rejected), and durations must resolve
+  to a positive whole number of minutes.
 * Collection setters (`events`, `resources`, `backgrounds`) and
   `addEvent()` are atomic and reject duplicate ids after normalization
   (`resourceGroups` keeps its first-wins rule for duplicate group ids);
@@ -25,8 +27,13 @@
   current data instead of clearing it.
 * Assigning `calendar.date` throws synchronously for unparseable values
   instead of producing an unhandled rejection.
-* Long-press watchers are disposed with the grid and filtered by pointer
-  id, so a re-render never leaves a live timer firing on a detached node.
+* Long-press watchers are disposed with their node when incremental
+  rendering replaces it (keyed by node, like gesture disposers), with the
+  grid, and filtered by pointer id — a re-render never leaves a live timer
+  firing on, or retaining, a detached node.
+* An event or background source resolving to `null`/`undefined` is a load
+  error preserving current data, like any other non-array payload; only an
+  explicit `calendar.events = null` assignment clears a collection.
 * Sticky header stacking falls back to the content rect when
   `borderBoxSize` is unavailable at the older end of the browser floor.
 * `getEventOverlaps` normalizes numeric `resourceIds` like stored ids, and

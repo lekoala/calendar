@@ -122,10 +122,107 @@ test("a malformed source payload fires loaderror and preserves current events", 
       ],
     });
     await calendar.refetchEvents();
+    // A source that forgets its return value is a load error, not an empty
+    // result: null/undefined must never clear current events. (Assigning
+    // `calendar.events = null` directly is the intentional clear.)
+    calendar.configure({ eventSource: async () => null });
+    await calendar.refetchEvents();
+    calendar.configure({ eventSource: async () => undefined });
+    await calendar.refetchEvents();
+    // Both collections normalize before either publishes: a valid empty
+    // events payload must not land when the background payload is invalid.
+    calendar.configure({
+      eventSource: async () => [],
+      backgroundSource: async () => null,
+    });
+    await calendar.refetchEvents();
     return { loadErrors, ids: calendar.events.map((/** @type {any} */ event) => event.id) };
   }, TIMED);
-  expect(outcome.loadErrors).toBe(2);
+  expect(outcome.loadErrors).toBe(5);
   expect(outcome.ids).toEqual(["kept"]);
+});
+
+test("configure rejects coerced values and fractional-minute durations", async ({ page }) => {
+  await openDemo(page, "basic");
+  const outcome = await page.evaluate(() => {
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    /** @type {string[]} */
+    const errors = [];
+    const attempt = (/** @type {string} */ label, /** @type {() => void} */ run) => {
+      try {
+        run();
+        errors.push(`${label}:accepted`);
+      } catch (error) {
+        errors.push(`${label}:${error instanceof Error ? error.constructor.name : String(error)}`);
+      }
+    };
+    // No implicit coercion on the JavaScript surface: attributes parse
+    // strings, the API takes real numbers and booleans.
+    attempt("pxPerMinute:true", () => calendar.configure({ pxPerMinute: true }));
+    attempt("dayCount:string", () => calendar.configure({ dayCount: "7" }));
+    attempt("firstDay:empty", () => calendar.configure({ firstDay: "" }));
+    attempt("hiddenDays:null-entry", () => calendar.configure({ hiddenDays: [null] }));
+    attempt("editable:string", () => calendar.configure({ editable: "yes" }));
+    attempt("allDaySlot:number", () => calendar.configure({ allDaySlot: 1 }));
+    attempt("listBackgrounds:string", () => calendar.configure({ listBackgrounds: "all" }));
+    // Durations must be whole minutes: every consumer adds `{ minutes }`
+    // fields, which Temporal requires to be integers.
+    attempt("snapDuration:1.5min", () => calendar.configure({ snapDuration: { minutes: 1.5 } }));
+    attempt("snapDuration:90s", () => calendar.configure({ snapDuration: { seconds: 90 } }));
+    attempt("defaultDuration:0", () => calendar.configure({ defaultTimedEventDuration: { minutes: 0 } }));
+    attempt("snapDuration:15min", () => calendar.configure({ snapDuration: { minutes: 15 } }));
+    attempt("dayCount:7", () => calendar.configure({ dayCount: 7 }));
+    return errors;
+  });
+  expect(outcome).toEqual([
+    "pxPerMinute:true:TypeError",
+    "dayCount:string:TypeError",
+    "firstDay:empty:TypeError",
+    "hiddenDays:null-entry:TypeError",
+    "editable:string:TypeError",
+    "allDaySlot:number:TypeError",
+    "listBackgrounds:string:TypeError",
+    "snapDuration:1.5min:TypeError",
+    "snapDuration:90s:TypeError",
+    "defaultDuration:0:TypeError",
+    "snapDuration:15min:accepted",
+    "dayCount:7:accepted",
+  ]);
+});
+
+test("an armed long-press never fires after its node is replaced by an incremental update", async ({
+  page,
+}) => {
+  await openDemo(page, "basic");
+  const outcome = await page.evaluate(async () => {
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    const node = /** @type {HTMLElement | null} */ (calendar.querySelector(".cv-event"));
+    if (!node) return { found: false, oldDisconnected: false, contextMenus: 0 };
+    let contextMenus = 0;
+    calendar.addEventListener("calendar:eventcontextmenu", () => {
+      contextMenus += 1;
+    });
+    node.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        pointerType: "touch",
+        button: 0,
+        pointerId: 7,
+        bubbles: true,
+        clientX: 10,
+        clientY: 10,
+      }),
+    );
+    // Replacing the event reconciles the timed node away (removeTimedNode)
+    // while the 550ms long-press timer is still pending.
+    calendar.updateEvent({ id: node.dataset.eventId, title: "Replaced" });
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const oldDisconnected = !node.isConnected;
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    return { found: true, oldDisconnected, contextMenus };
+  });
+  expect(outcome.found).toBe(true);
+  expect(outcome.oldDisconnected).toBe(true);
+  expect(outcome.contextMenus).toBe(0);
 });
 
 test("getEventOverlaps normalizes numeric resourceIds", async ({ page }) => {

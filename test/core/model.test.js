@@ -207,6 +207,38 @@ test("normalizeEvent rejects an empty id but accepts numeric zero", () => {
   assert.throws(() => normalizeResource({ id: "" }), TypeError);
 });
 
+test("normalizeCollection rejects non-string classNames entries instead of coercing them", () => {
+  assert.throws(() => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: [1] })), TypeError);
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: [null] })),
+    TypeError,
+  );
+});
+
+test("normalizeEvent requires extendedProps to be a plain object, not a Map/Set/instance", () => {
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Map([["k", 1]]) })),
+    TypeError,
+  );
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Set([1]) })),
+    TypeError,
+  );
+  class Bag {
+    kind = "x";
+  }
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Bag() })),
+    TypeError,
+  );
+  const bare = Object.create(null);
+  bare.kind = "x";
+  assert.deepEqual(
+    normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: bare })).extendedProps,
+    { kind: "x" },
+  );
+});
+
 test("normalizeEvent rejects a string classNames instead of splitting it into characters", () => {
   assert.throws(
     () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: "cv-x" })),

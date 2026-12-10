@@ -547,13 +547,16 @@ export function renderTimeGrid({
   /** @type {Map<HTMLElement, () => void>} */
   const gestureDisposers = new Map();
   /**
-   * Long-press watchers not tied to one event node gesture (day bodies,
-   * event nodes before their gesture exists). Disposed with the grid so a
-   * pending timer never fires against a replaced subtree.
+   * Long-press watchers, keyed by their target node like `gestureDisposers`.
+   * Keying by node (not a flat set) means incremental removal can dispose
+   * one node's watcher with its gesture; a flat set would retain every
+   * replaced node — listeners and closures included — until the next
+   * structural render. `dispose()` still clears whatever remains (day
+   * bodies included).
    *
-   * @type {Set<() => void>}
+   * @type {Map<HTMLElement, () => void>}
    */
-  const longPressDisposers = new Set();
+  const longPressDisposers = new Map();
   /**
    * Nodes whose inline geometry belongs to an active resize preview. A model
    * refresh must not repaint them back to their stored height mid-gesture.
@@ -645,7 +648,8 @@ export function renderTimeGrid({
       );
     });
 
-    longPressDisposers.add(
+    longPressDisposers.set(
+      node,
       watchLongPress(node, (press) => {
         dispatchContextMenu(
           node,
@@ -1397,7 +1401,8 @@ export function renderTimeGrid({
         );
       });
 
-      longPressDisposers.add(
+      longPressDisposers.set(
+        body,
         watchLongPress(
           body,
           (press) => {
@@ -1462,6 +1467,8 @@ export function renderTimeGrid({
   function removeTimedNode(node) {
     gestureDisposers.get(node)?.();
     gestureDisposers.delete(node);
+    longPressDisposers.get(node)?.();
+    longPressDisposers.delete(node);
     node.remove();
   }
 
@@ -1546,7 +1553,7 @@ export function renderTimeGrid({
   function dispose() {
     for (const disposeGesture of gestureDisposers.values()) disposeGesture();
     gestureDisposers.clear();
-    for (const disposeLongPress of longPressDisposers) disposeLongPress();
+    for (const disposeLongPress of longPressDisposers.values()) disposeLongPress();
     longPressDisposers.clear();
     allDay.dispose?.();
   }
