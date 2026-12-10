@@ -26,9 +26,6 @@
             },
             {
               "name": "slot-max"
-            },
-            {
-              "name": "slot-duration"
             }
           ],
           "members": [

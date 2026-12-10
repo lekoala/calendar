@@ -1,5 +1,6 @@
 import { Temporal } from "temporal-polyfill";
 import {
+  durationMinutes,
   getMonthWeeks,
   getViewRange,
   getViewRenderer,
@@ -21,6 +22,7 @@ import {
   isMovable,
   isResizable,
   normalizeBackground,
+  normalizeCollection,
   normalizeEvent,
   normalizeRangeBound,
   normalizeResource,
@@ -29,7 +31,7 @@ import {
 } from "./core/model.js";
 import { queryOverlaps, queryRangeContext } from "./core/overlaps.js";
 import { normalizePolicyDecision } from "./core/policy.js";
-import { describeEvent, toZonedDateTime } from "./core/slicing.js";
+import { describeEvent, instantRangeOf, toZonedDateTime } from "./core/slicing.js";
 import { nextStateChangeMs } from "./core/temporal.js";
 import { emitCalendarEvent } from "./render/dom.js";
 import { renderList } from "./render/list.js";
@@ -71,6 +73,131 @@ function sameSourceScope(a, b) {
 }
 
 /**
+ * Entry validation for `configure()`: invalid options fail synchronously at
+ * configuration time instead of surfacing as a crashed or wedged render on
+ * the next frame. Attributes keep their softer path (warn/fallback) because
+ * markup cannot throw; everything set from code is held to this contract.
+ *
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {number}
+ */
+function requirePositiveNumber(name, value) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number <= 0) {
+    throw new TypeError(`configure: ${name} must be a finite number > 0`);
+  }
+  return number;
+}
+
+/**
+ * Durations are accepted as `Temporal.Duration` or `{ minutes }` and must
+ * resolve to a positive minute count without a relative-to anchor:
+ * calendar-unit durations (`{ months: 1 }`) are rejected here instead of
+ * throwing inside a later render.
+ *
+ * @param {string} name
+ * @param {unknown} value
+ * @returns {Temporal.Duration}
+ */
+function requireDuration(name, value) {
+  /** @type {number} */
+  let minutes;
+  try {
+    minutes = durationMinutes(/** @type {Temporal.Duration | { minutes: number }} */ (value));
+  } catch {
+    throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes } duration`);
+  }
+  if (!Number.isFinite(minutes) || minutes <= 0) {
+    throw new TypeError(`configure: ${name} must resolve to a positive number of minutes`);
+  }
+  return value instanceof Temporal.Duration ? value : Temporal.Duration.from({ minutes });
+}
+
+/**
+ * Validate the fields of a `configure()` payload that have a numeric,
+ * duration, zone or callable contract. `null`/`undefined` clear a field
+ * back to its default, so they are always accepted.
+ *
+ * @param {Partial<CalendarConfig>} options
+ * @returns {void}
+ */
+function validateConfigOptions(options) {
+  const present = (/** @type {string} */ name) =>
+    name in options && options[/** @type {keyof CalendarConfig} */ (name)] != null;
+  if (present("pxPerMinute")) requirePositiveNumber("pxPerMinute", options.pxPerMinute);
+  if (present("slotLabelInterval")) requirePositiveNumber("slotLabelInterval", options.slotLabelInterval);
+  if (present("snapDuration")) requireDuration("snapDuration", options.snapDuration);
+  if (present("defaultTimedEventDuration")) {
+    requireDuration("defaultTimedEventDuration", options.defaultTimedEventDuration);
+  }
+  if (present("monthEventLimit")) {
+    const limit = Number(options.monthEventLimit);
+    if (!Number.isInteger(limit) || limit < 0) {
+      throw new TypeError("configure: monthEventLimit must be an integer >= 0");
+    }
+  }
+  if (present("dayCount")) {
+    // A positive integer is the whole contract: it is what guarantees the
+    // rolling date collector terminates. No arbitrary ceiling is imposed.
+    const count = Number(options.dayCount);
+    if (!Number.isInteger(count) || count < 1) {
+      throw new TypeError("configure: dayCount must be a positive integer");
+    }
+  }
+  if (present("firstDay")) {
+    const day = Number(options.firstDay);
+    if (!Number.isInteger(day) || day < 0 || day > 7) {
+      throw new TypeError("configure: firstDay must be an ISO weekday 1-7 (0 is Sunday)");
+    }
+  }
+  if (present("hiddenDays")) {
+    const days = options.hiddenDays;
+    if (
+      !Array.isArray(days) ||
+      days.some((day) => !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 7)
+    ) {
+      throw new TypeError("configure: hiddenDays must be an array of ISO weekdays 0-7");
+    }
+  }
+  if (present("timeZone")) {
+    const zone = options.timeZone;
+    if (typeof zone !== "string" || zone === "") {
+      throw new TypeError("configure: timeZone must be a non-empty IANA time zone string");
+    }
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: zone });
+    } catch {
+      throw new TypeError(`configure: timeZone "${zone}" is not a valid IANA time zone`);
+    }
+  }
+  if (present("locale") && typeof options.locale !== "string") {
+    throw new TypeError("configure: locale must be a BCP 47 string");
+  }
+  if (present("labels") && (typeof options.labels !== "object" || Array.isArray(options.labels))) {
+    throw new TypeError("configure: labels must be an object");
+  }
+  const callables = [
+    "eventSource",
+    "backgroundSource",
+    "eventContent",
+    "dayHeaderContent",
+    "resourceHeaderContent",
+    "resourceGroupContent",
+    "slotLabelContent",
+    "moreLinkContent",
+    "backgroundContent",
+    "interactionPolicy",
+    "monthEventOrder",
+  ];
+  for (const name of callables) {
+    if (present(name) && typeof options[/** @type {keyof CalendarConfig} */ (name)] !== "function") {
+      throw new TypeError(`configure: ${name} must be a function`);
+    }
+  }
+}
+
+/**
  * @typedef {object} CalendarConfig
  * @property {string} [timeZone]
  * @property {string} [locale] BCP 47 tag for default header/axis formatting and `firstDay` suggestion; content hooks stay authoritative
@@ -89,13 +216,13 @@ function sameSourceScope(a, b) {
  * @property {boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean)} [listBackgrounds] render backgrounds as inert rows in the list view: `true` for all, a predicate to choose (default false)
  * @property {(query: EventSourceQuery) => Promise<unknown[]>} [eventSource]
  * @property {(query: EventSourceQuery) => Promise<unknown[]>} [backgroundSource]
- * @property {(info: object) => unknown} [eventContent]
- * @property {(info: object) => unknown} [dayHeaderContent]
- * @property {(info: object) => unknown} [resourceHeaderContent]
- * @property {(info: object) => unknown} [resourceGroupContent]
- * @property {(info: object) => unknown} [slotLabelContent]
- * @property {(info: object) => unknown} [moreLinkContent]
- * @property {(info: object) => unknown} [backgroundContent] content of a list background row (`listBackgrounds`)
+ * @property {import("./render/dom.js").EventContent} [eventContent]
+ * @property {import("./render/dom.js").DayHeaderContent} [dayHeaderContent]
+ * @property {import("./render/dom.js").ResourceHeaderContent} [resourceHeaderContent]
+ * @property {import("./render/dom.js").ResourceGroupContent} [resourceGroupContent]
+ * @property {import("./render/dom.js").SlotLabelContent} [slotLabelContent]
+ * @property {import("./render/dom.js").MoreLinkContent} [moreLinkContent]
+ * @property {import("./render/dom.js").BackgroundContent} [backgroundContent] content of a list background row (`listBackgrounds`)
  * @property {(decision: InteractionPolicyInput) => boolean | string | null | undefined} [interactionPolicy] synchronous gate for user-originated interactions (pointer, keyboard, external drop, selection); programmatic mutations never consult it
  */
 
@@ -154,7 +281,6 @@ const DEFAULTS = {
   timeZone: "UTC",
   slotMin: "08:00",
   slotMax: "18:00",
-  slotDuration: 20,
   slotLabelInterval: 60,
   pxPerMinute: 1.8,
   snapDuration: Temporal.Duration.from({ minutes: 15 }),
@@ -200,7 +326,7 @@ function targetDate(start, timeZone) {
 export const dates = { getMonthWeeks, startOfWeek, toPlainDate };
 
 export class CalendarViewElement extends HTMLElement {
-  static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max", "slot-duration"];
+  static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];
 
   /** Pass-through for the shared civil helpers, same reference as the ESM `dates` export. */
   static dates = dates;
@@ -375,6 +501,9 @@ export class CalendarViewElement extends HTMLElement {
    * @returns {this}
    */
   configure(options = {}) {
+    // Validate before merging: a rejected payload leaves the running
+    // configuration (and its pending source scope) completely untouched.
+    validateConfigOptions(options);
     const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
     this.#config = { ...this.#config, ...options };
     if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
@@ -427,7 +556,11 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {Temporal.PlainDate | string} value */
   set date(value) {
-    this.gotoDate(value);
+    // Validate synchronously: `gotoDate` is async, so delegating blindly
+    // would turn a mistyped assignment into an unhandled rejection instead
+    // of the throw a property set should produce.
+    toPlainDate(value);
+    void this.gotoDate(value);
   }
 
   get events() {
@@ -436,9 +569,12 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").EventInput[] | null | undefined} value */
   set events(value) {
+    // Normalize the whole collection before touching any state: a rejected
+    // payload keeps the current events and their pending undo tickets.
+    const next = normalizeCollection(value ?? [], normalizeEvent, "Event");
     // A wholesale replacement is a newer authority than any pending undo.
     this.#placementTickets.clear();
-    this.#events = Array.from(value ?? [], normalizeEvent);
+    this.#events = next;
     this.#queueRender();
   }
 
@@ -448,7 +584,7 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").ResourceInput[] | null | undefined} value */
   set resources(value) {
-    this.#resources = Array.from(value ?? [], normalizeResource);
+    this.#resources = normalizeCollection(value ?? [], normalizeResource, "Resource");
     this.#invalidateSourceScope();
     this.#queueRender();
   }
@@ -459,7 +595,9 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").ResourceGroupInput[] | null | undefined} value */
   set resourceGroups(value) {
-    this.#resourceGroups = Array.from(value ?? [], normalizeResourceGroup);
+    this.#resourceGroups = normalizeCollection(value ?? [], normalizeResourceGroup, "Resource group", {
+      firstWins: true,
+    });
     this.#queueRender();
   }
 
@@ -469,7 +607,7 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").BackgroundInput[] | null | undefined} value */
   set backgrounds(value) {
-    this.#backgrounds = Array.from(value ?? [], normalizeBackground);
+    this.#backgrounds = normalizeCollection(value ?? [], normalizeBackground, "Background");
     this.#queueRender();
   }
 
@@ -825,7 +963,7 @@ export class CalendarViewElement extends HTMLElement {
    * narrows further without reading class arrays.
    *
    * @param {{ start: unknown, end: unknown }} range
-   * @param {{ resourceIds?: string[], includeBackgrounds?: boolean, filter?: (entry: { kind: "event" | "background", event?: import("./core/model.js").NormalizedEvent, background?: import("./core/model.js").NormalizedBackground }) => boolean }} [options]
+   * @param {{ resourceIds?: Array<string | number>, includeBackgrounds?: boolean, filter?: (entry: { kind: "event" | "background", event?: import("./core/model.js").NormalizedEvent, background?: import("./core/model.js").NormalizedBackground }) => boolean }} [options]
    * @returns {Array<import("./core/model.js").NormalizedEvent | import("./core/model.js").NormalizedBackground>}
    */
   getEventOverlaps(range, options = {}) {
@@ -890,11 +1028,21 @@ export class CalendarViewElement extends HTMLElement {
     const policy = this.#config.interactionPolicy;
     if (typeof policy !== "function") return { ok: true, reason: null };
     const context = this.getRangeContext({ start, end, resourceId });
+    // Civil starts (`PlainDate` / `YYYY-MM-DD`) have no instant of their own:
+    // project them through the same midnight rule `getRangeContext` uses,
+    // instead of letting `toZonedDateTime` reject a range the context just
+    // accepted.
+    const isCivilStart =
+      start instanceof Temporal.PlainDate || (typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(start));
     const target = {
       start,
       end,
       date: targetDate(start, timeZone),
-      time: allDay ? null : toZonedDateTime(start, timeZone),
+      time: allDay
+        ? null
+        : isCivilStart
+          ? instantRangeOf(start, end, timeZone).start
+          : toZonedDateTime(start, timeZone),
       resourceId: resourceId ?? null,
       allDay,
     };
@@ -1081,6 +1229,9 @@ export class CalendarViewElement extends HTMLElement {
    */
   addEvent(event) {
     const normalized = normalizeEvent(event);
+    if (this.#events.some((item) => item.id === normalized.id)) {
+      throw new TypeError(`Duplicate Event id "${normalized.id}"`);
+    }
     this.#stampPlacement(normalized.id);
     this.#events = [...this.#events, normalized];
     this.#queueRender();
@@ -1391,14 +1542,9 @@ export class CalendarViewElement extends HTMLElement {
       // Normalize both collections before touching state: a malformed payload
       // must leave the previous events *and* backgrounds intact, so a rejected
       // refetch never publishes a half-updated calendar.
-      const nextEvents = eventSource
-        ? Array.from(/** @type {import("./core/model.js").EventInput[]} */ (events ?? []), normalizeEvent)
-        : null;
+      const nextEvents = eventSource ? normalizeCollection(events ?? [], normalizeEvent, "Event") : null;
       const nextBackgrounds = backgroundSource
-        ? Array.from(
-            /** @type {import("./core/model.js").BackgroundInput[]} */ (backgrounds ?? []),
-            normalizeBackground,
-          )
+        ? normalizeCollection(backgrounds ?? [], normalizeBackground, "Background")
         : null;
       // Each collection is replaced only by its own source. Reading the
       // other one before the await and writing it back here would undo the
@@ -1545,7 +1691,13 @@ export class CalendarViewElement extends HTMLElement {
       this.getAttribute("slot-max") ?? "",
       DEFAULTS,
     );
-    const rawDuration = Number(this.getAttribute("slot-duration") || DEFAULTS.slotDuration);
+    // `configure()` validates at entry; these fallbacks only keep a bad
+    // value that somehow reached state from wedging the render loop.
+    const positiveOr = (/** @type {unknown} */ value, /** @type {number} */ fallback) => {
+      const number = Number(value);
+      return Number.isFinite(number) && number > 0 ? number : fallback;
+    };
+    const monthLimit = Number(this.#config.monthEventLimit ?? 3);
     return {
       timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
       locale: this.#resolveLocale(),
@@ -1553,12 +1705,11 @@ export class CalendarViewElement extends HTMLElement {
       editable: this.#config.editable,
       slotMin: bounds.slotMin,
       slotMax: bounds.slotMax,
-      slotDuration: Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : DEFAULTS.slotDuration,
-      slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
-      pxPerMinute: this.#config.pxPerMinute ?? DEFAULTS.pxPerMinute,
+      slotLabelInterval: positiveOr(this.#config.slotLabelInterval, DEFAULTS.slotLabelInterval),
+      pxPerMinute: positiveOr(this.#config.pxPerMinute, DEFAULTS.pxPerMinute),
       snapDuration: this.#config.snapDuration ?? DEFAULTS.snapDuration,
       defaultTimedEventDuration: this.#config.defaultTimedEventDuration ?? DEFAULTS.defaultTimedEventDuration,
-      monthEventLimit: this.#config.monthEventLimit ?? 3,
+      monthEventLimit: Number.isInteger(monthLimit) && monthLimit >= 0 ? monthLimit : 3,
       monthEventOrder: this.#config.monthEventOrder,
       allDaySlot: this.#config.allDaySlot ?? true,
     };

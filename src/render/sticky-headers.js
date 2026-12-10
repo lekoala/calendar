@@ -12,7 +12,11 @@ export function observeStickyHeaders(scroller) {
   const observer = new ResizeObserver((entries) => {
     for (const entry of entries) {
       const property = entry.target === groupRow ? "--cv-group-row-height" : "--cv-resource-row-height";
-      scroller.style.setProperty(property, `${entry.borderBoxSize[0].blockSize}px`);
+      // `borderBoxSize` is absent or empty on engines at the older end of
+      // the browser floor: fall back to the content rect instead of
+      // throwing inside the observer callback and losing the stacking.
+      const blockSize = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+      scroller.style.setProperty(property, `${blockSize}px`);
     }
   });
   observer.observe(resourceRow, { box: "border-box" });

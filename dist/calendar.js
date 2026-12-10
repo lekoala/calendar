@@ -4192,8 +4192,54 @@
   function isInvalidCivilRange(start, end) {
     return start instanceof Temporal2.PlainDate && end instanceof Temporal2.PlainDate && Temporal2.PlainDate.compare(end, start) <= 0;
   }
+  function normalizeId(value, kind) {
+    if (value == null || String(value) === "") {
+      throw new TypeError(`${kind} requires a non-empty id`);
+    }
+    return String(value);
+  }
+  function normalizeClassNames(value, kind) {
+    if (value == null)
+      return [];
+    if (!Array.isArray(value)) {
+      throw new TypeError(`${kind} classNames must be an array of strings`);
+    }
+    return Array.from(value, (name) => String(name));
+  }
+  function normalizeExtendedProps(value, kind) {
+    if (value == null)
+      return {};
+    if (typeof value !== "object" || Array.isArray(value)) {
+      throw new TypeError(`${kind} extendedProps must be a plain object`);
+    }
+    return { ...value };
+  }
+  function assertItemObject(item, kind) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) {
+      throw new TypeError(`${kind} must be an object`);
+    }
+  }
+  function normalizeCollection(items, normalize, kind, options = {}) {
+    if (!Array.isArray(items)) {
+      throw new TypeError(`${kind} collection must be an array`);
+    }
+    const normalized = [];
+    const seen = new Set;
+    for (const item of items) {
+      const entry = normalize(item);
+      if (seen.has(entry.id)) {
+        if (options.firstWins)
+          continue;
+        throw new TypeError(`Duplicate ${kind} id "${entry.id}"`);
+      }
+      seen.add(entry.id);
+      normalized.push(entry);
+    }
+    return normalized;
+  }
   function normalizeRangeItem(item, kind) {
-    if (!item || item.id == null || item.start == null || item.end == null) {
+    assertItemObject(item, kind);
+    if (item.id == null || item.start == null || item.end == null) {
       throw new TypeError(`${kind} requires id, start and end`);
     }
     const { classNames, extendedProps, start, end, allDay = false, resourceId, ...rest } = item;
@@ -4207,13 +4253,13 @@
     }
     return {
       ...rest,
-      id: String(item.id),
+      id: normalizeId(item.id, kind),
       ...resourceId === undefined ? {} : { resourceId: normalizeResourceId(resourceId) },
       allDay,
       start: normalizedStart,
       end: normalizedEnd,
-      classNames: Array.from(classNames ?? []),
-      extendedProps: { ...extendedProps ?? {} }
+      classNames: normalizeClassNames(classNames, kind),
+      extendedProps: normalizeExtendedProps(extendedProps, kind)
     };
   }
   function normalizeEvent(event) {
@@ -4238,7 +4284,8 @@
     return event.resizable ?? event.editable ?? calendarEditable ?? true;
   }
   function normalizeResource(resource) {
-    if (!resource || resource.id == null) {
+    assertItemObject(resource, "Resource");
+    if (resource.id == null) {
       throw new TypeError("Resource requires id");
     }
     const { classNames, extendedProps, groupId, ...rest } = resource;
@@ -4248,18 +4295,19 @@
       droppable: true,
       ...rest,
       ...groupId == null ? {} : { groupId: String(groupId) },
-      id: String(resource.id),
-      classNames: Array.from(classNames ?? []),
-      extendedProps: { ...extendedProps ?? {} }
+      id: normalizeId(resource.id, "Resource"),
+      classNames: normalizeClassNames(classNames, "Resource"),
+      extendedProps: normalizeExtendedProps(extendedProps, "Resource")
     };
   }
   function normalizeResourceGroup(resourceGroup) {
-    if (!resourceGroup || resourceGroup.id == null) {
+    assertItemObject(resourceGroup, "Resource group");
+    if (resourceGroup.id == null) {
       throw new TypeError("Resource group requires id");
     }
     return {
       ...resourceGroup,
-      id: String(resourceGroup.id),
+      id: normalizeId(resourceGroup.id, "Resource group"),
       title: String(resourceGroup.title ?? resourceGroup.id)
     };
   }
@@ -4334,7 +4382,7 @@
     const endMs = endInstant.epochMilliseconds;
     if (!(endMs > startMs))
       return [];
-    const scoped = Array.from(resourceIds ?? []);
+    const scoped = Array.from(resourceIds ?? [], normalizeResourceId).filter((id) => id !== null);
     const hits = [];
     for (const event of events) {
       if (scoped.length > 0 && !scoped.includes(event.resourceId))
@@ -4427,7 +4475,7 @@
   function elementAtPoint(origin, x, y) {
     const tree = origin.getRootNode();
     const hitRoot = tree instanceof ShadowRoot ? tree : origin.ownerDocument;
-    return hitRoot.elementFromPoint(x, y);
+    return hitRoot.elementFromPoint?.(x, y) ?? origin.ownerDocument.elementFromPoint?.(x, y) ?? null;
   }
   function dispatchContextMenu(target, detail, nativeEvent) {
     const handled = !target.dispatchEvent(new CustomEvent("calendar:eventcontextmenu", {
@@ -4691,7 +4739,8 @@
     const observer = new ResizeObserver((entries) => {
       for (const entry of entries) {
         const property = entry.target === groupRow ? "--cv-group-row-height" : "--cv-resource-row-height";
-        scroller.style.setProperty(property, `${entry.borderBoxSize[0].blockSize}px`);
+        const blockSize = entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
+        scroller.style.setProperty(property, `${blockSize}px`);
       }
     });
     observer.observe(resourceRow, { box: "border-box" });
@@ -5980,7 +6029,7 @@
           timer = 0;
         }
       };
-      target.addEventListener("pointerdown", (nativeEvent) => {
+      const onDown = (nativeEvent) => {
         if (nativeEvent.pointerType === "mouse" || nativeEvent.button !== 0)
           return;
         if (shouldIgnore?.(nativeEvent))
@@ -5991,23 +6040,37 @@
         clear();
         timer = window.setTimeout(() => {
           timer = 0;
-          if (!host.isConnected())
+          if (!host.isConnected() || !target.isConnected)
             return;
           interaction.longPressConsumed = true;
           interaction.suppressClick = true;
           onFire(nativeEvent);
         }, LONG_PRESS_MS);
-      });
-      target.addEventListener("pointermove", (nativeEvent) => {
+      };
+      const onMove = (nativeEvent) => {
         if (timer === 0 || nativeEvent.pointerId !== pointerId)
           return;
         if (Math.hypot(nativeEvent.clientX - startX, nativeEvent.clientY - startY) > LONG_PRESS_PX) {
           clear();
         }
-      });
-      target.addEventListener("pointerup", clear);
-      target.addEventListener("pointercancel", clear);
-      target.addEventListener("lostpointercapture", clear);
+      };
+      const onRelease = (nativeEvent) => {
+        if (timer !== 0 && nativeEvent.pointerId === pointerId)
+          clear();
+      };
+      target.addEventListener("pointerdown", onDown);
+      target.addEventListener("pointermove", onMove);
+      target.addEventListener("pointerup", onRelease);
+      target.addEventListener("pointercancel", onRelease);
+      target.addEventListener("lostpointercapture", onRelease);
+      return () => {
+        clear();
+        target.removeEventListener("pointerdown", onDown);
+        target.removeEventListener("pointermove", onMove);
+        target.removeEventListener("pointerup", onRelease);
+        target.removeEventListener("pointercancel", onRelease);
+        target.removeEventListener("lostpointercapture", onRelease);
+      };
     }
     function focusableEvents(body) {
       const nodes = [...body.querySelectorAll(".cv-event")];
@@ -6050,7 +6113,7 @@
       label.className = "cv-axis-label";
       label.style.top = `${(minute - startMinutes) * pxPerMinute}px`;
       const content = slotLabelContent?.({
-        time: Temporal2.PlainTime.from({
+        time: minute >= 1440 ? null : Temporal2.PlainTime.from({
           hour: Math.floor(minute / 60),
           minute: Math.floor(minute % 60)
         }),
@@ -6138,6 +6201,7 @@
     }
     let eventNodes = new Map;
     const gestureDisposers = new Map;
+    const longPressDisposers = new Set;
     const previewingNodes = new Set;
     let previousEvents = events;
     const segmentKey = (event, column) => JSON.stringify([event.id, column.date.toString(), column.resource?.id ?? null]);
@@ -6185,7 +6249,7 @@
           clientY: nativeEvent.clientY
         }, nativeEvent);
       });
-      watchLongPress(node, (press) => {
+      longPressDisposers.add(watchLongPress(node, (press) => {
         dispatchContextMenu(node, {
           event,
           date: column.date,
@@ -6193,7 +6257,7 @@
           clientX: press.clientX,
           clientY: press.clientY
         }, press);
-      });
+      }));
       function onEventKeyDown(keyboardEvent) {
         if (keyboardEvent.ctrlKey || keyboardEvent.metaKey)
           return;
@@ -6820,7 +6884,7 @@
             clientY: nativeEvent.clientY
           }, nativeEvent);
         });
-        watchLongPress(body, (press) => {
+        longPressDisposers.add(watchLongPress(body, (press) => {
           selecting = null;
           ghost?.remove();
           ghost = null;
@@ -6837,7 +6901,7 @@
             clientX: press.clientX,
             clientY: press.clientY
           }, press);
-        }, (press) => press.target instanceof Element && press.target.closest(".cv-event") !== null);
+        }, (press) => press.target instanceof Element && press.target.closest(".cv-event") !== null));
       }
       day.append(body);
       bodies.push({ column, body });
@@ -6926,6 +6990,9 @@
       for (const disposeGesture of gestureDisposers.values())
         disposeGesture();
       gestureDisposers.clear();
+      for (const disposeLongPress of longPressDisposers)
+        disposeLongPress();
+      longPressDisposers.clear();
       allDay.dispose?.();
     }
     paintPreview();
@@ -6989,12 +7056,101 @@
   function sameSourceScope(a, b) {
     return a.eventSource === b.eventSource && a.backgroundSource === b.backgroundSource && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
   }
+  function requirePositiveNumber(name, value) {
+    const number = Number(value);
+    if (!Number.isFinite(number) || number <= 0) {
+      throw new TypeError(`configure: ${name} must be a finite number > 0`);
+    }
+    return number;
+  }
+  function requireDuration(name, value) {
+    let minutes;
+    try {
+      minutes = durationMinutes(value);
+    } catch {
+      throw new TypeError(`configure: ${name} must be a Temporal.Duration or { minutes } duration`);
+    }
+    if (!Number.isFinite(minutes) || minutes <= 0) {
+      throw new TypeError(`configure: ${name} must resolve to a positive number of minutes`);
+    }
+    return value instanceof Temporal2.Duration ? value : Temporal2.Duration.from({ minutes });
+  }
+  function validateConfigOptions(options) {
+    const present = (name) => (name in options) && options[name] != null;
+    if (present("pxPerMinute"))
+      requirePositiveNumber("pxPerMinute", options.pxPerMinute);
+    if (present("slotLabelInterval"))
+      requirePositiveNumber("slotLabelInterval", options.slotLabelInterval);
+    if (present("snapDuration"))
+      requireDuration("snapDuration", options.snapDuration);
+    if (present("defaultTimedEventDuration")) {
+      requireDuration("defaultTimedEventDuration", options.defaultTimedEventDuration);
+    }
+    if (present("monthEventLimit")) {
+      const limit = Number(options.monthEventLimit);
+      if (!Number.isInteger(limit) || limit < 0) {
+        throw new TypeError("configure: monthEventLimit must be an integer >= 0");
+      }
+    }
+    if (present("dayCount")) {
+      const count = Number(options.dayCount);
+      if (!Number.isInteger(count) || count < 1) {
+        throw new TypeError("configure: dayCount must be a positive integer");
+      }
+    }
+    if (present("firstDay")) {
+      const day = Number(options.firstDay);
+      if (!Number.isInteger(day) || day < 0 || day > 7) {
+        throw new TypeError("configure: firstDay must be an ISO weekday 1-7 (0 is Sunday)");
+      }
+    }
+    if (present("hiddenDays")) {
+      const days = options.hiddenDays;
+      if (!Array.isArray(days) || days.some((day) => !Number.isInteger(Number(day)) || Number(day) < 0 || Number(day) > 7)) {
+        throw new TypeError("configure: hiddenDays must be an array of ISO weekdays 0-7");
+      }
+    }
+    if (present("timeZone")) {
+      const zone = options.timeZone;
+      if (typeof zone !== "string" || zone === "") {
+        throw new TypeError("configure: timeZone must be a non-empty IANA time zone string");
+      }
+      try {
+        new Intl.DateTimeFormat("en", { timeZone: zone });
+      } catch {
+        throw new TypeError(`configure: timeZone "${zone}" is not a valid IANA time zone`);
+      }
+    }
+    if (present("locale") && typeof options.locale !== "string") {
+      throw new TypeError("configure: locale must be a BCP 47 string");
+    }
+    if (present("labels") && (typeof options.labels !== "object" || Array.isArray(options.labels))) {
+      throw new TypeError("configure: labels must be an object");
+    }
+    const callables = [
+      "eventSource",
+      "backgroundSource",
+      "eventContent",
+      "dayHeaderContent",
+      "resourceHeaderContent",
+      "resourceGroupContent",
+      "slotLabelContent",
+      "moreLinkContent",
+      "backgroundContent",
+      "interactionPolicy",
+      "monthEventOrder"
+    ];
+    for (const name of callables) {
+      if (present(name) && typeof options[name] !== "function") {
+        throw new TypeError(`configure: ${name} must be a function`);
+      }
+    }
+  }
   var DEFAULTS = {
     view: "week",
     timeZone: "UTC",
     slotMin: "08:00",
     slotMax: "18:00",
-    slotDuration: 20,
     slotLabelInterval: 60,
     pxPerMinute: 1.8,
     snapDuration: Temporal2.Duration.from({ minutes: 15 }),
@@ -7012,7 +7168,7 @@
   var dates = { getMonthWeeks, startOfWeek, toPlainDate };
 
   class CalendarViewElement extends HTMLElement {
-    static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max", "slot-duration"];
+    static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];
     static dates = dates;
     #events = [];
     #placementTickets = new Map;
@@ -7102,6 +7258,7 @@
       }
     }
     configure(options = {}) {
+      validateConfigOptions(options);
       const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
       this.#config = { ...this.#config, ...options };
       if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
@@ -7140,21 +7297,23 @@
       }
     }
     set date(value) {
+      toPlainDate(value);
       this.gotoDate(value);
     }
     get events() {
       return [...this.#events];
     }
     set events(value) {
+      const next = normalizeCollection(value ?? [], normalizeEvent, "Event");
       this.#placementTickets.clear();
-      this.#events = Array.from(value ?? [], normalizeEvent);
+      this.#events = next;
       this.#queueRender();
     }
     get resources() {
       return [...this.#resources];
     }
     set resources(value) {
-      this.#resources = Array.from(value ?? [], normalizeResource);
+      this.#resources = normalizeCollection(value ?? [], normalizeResource, "Resource");
       this.#invalidateSourceScope();
       this.#queueRender();
     }
@@ -7162,14 +7321,16 @@
       return [...this.#resourceGroups];
     }
     set resourceGroups(value) {
-      this.#resourceGroups = Array.from(value ?? [], normalizeResourceGroup);
+      this.#resourceGroups = normalizeCollection(value ?? [], normalizeResourceGroup, "Resource group", {
+        firstWins: true
+      });
       this.#queueRender();
     }
     get backgrounds() {
       return [...this.#backgrounds];
     }
     set backgrounds(value) {
-      this.#backgrounds = Array.from(value ?? [], normalizeBackground);
+      this.#backgrounds = normalizeCollection(value ?? [], normalizeBackground, "Background");
       this.#queueRender();
     }
     setView(view) {
@@ -7398,11 +7559,12 @@
       if (typeof policy !== "function")
         return { ok: true, reason: null };
       const context = this.getRangeContext({ start, end, resourceId });
+      const isCivilStart = start instanceof Temporal2.PlainDate || typeof start === "string" && /^\d{4}-\d{2}-\d{2}$/.test(start);
       const target = {
         start,
         end,
         date: targetDate(start, timeZone),
-        time: allDay ? null : toZonedDateTime(start, timeZone),
+        time: allDay ? null : isCivilStart ? instantRangeOf(start, end, timeZone).start : toZonedDateTime(start, timeZone),
         resourceId: resourceId ?? null,
         allDay
       };
@@ -7501,6 +7663,9 @@
     }
     addEvent(event) {
       const normalized = normalizeEvent(event);
+      if (this.#events.some((item) => item.id === normalized.id)) {
+        throw new TypeError(`Duplicate Event id "${normalized.id}"`);
+      }
       this.#stampPlacement(normalized.id);
       this.#events = [...this.#events, normalized];
       this.#queueRender();
@@ -7742,8 +7907,8 @@
           return;
         }
         const [events, backgrounds] = result;
-        const nextEvents = eventSource ? Array.from(events ?? [], normalizeEvent) : null;
-        const nextBackgrounds = backgroundSource ? Array.from(backgrounds ?? [], normalizeBackground) : null;
+        const nextEvents = eventSource ? normalizeCollection(events ?? [], normalizeEvent, "Event") : null;
+        const nextBackgrounds = backgroundSource ? normalizeCollection(backgrounds ?? [], normalizeBackground, "Background") : null;
         if (nextEvents) {
           this.#placementTickets.clear();
           this.#events = nextEvents;
@@ -7827,7 +7992,11 @@
     }
     #options() {
       const bounds = resolveSlotBounds(this.getAttribute("slot-min") ?? "", this.getAttribute("slot-max") ?? "", DEFAULTS);
-      const rawDuration = Number(this.getAttribute("slot-duration") || DEFAULTS.slotDuration);
+      const positiveOr = (value, fallback) => {
+        const number = Number(value);
+        return Number.isFinite(number) && number > 0 ? number : fallback;
+      };
+      const monthLimit = Number(this.#config.monthEventLimit ?? 3);
       return {
         timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
         locale: this.#resolveLocale(),
@@ -7835,12 +8004,11 @@
         editable: this.#config.editable,
         slotMin: bounds.slotMin,
         slotMax: bounds.slotMax,
-        slotDuration: Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : DEFAULTS.slotDuration,
-        slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
-        pxPerMinute: this.#config.pxPerMinute ?? DEFAULTS.pxPerMinute,
+        slotLabelInterval: positiveOr(this.#config.slotLabelInterval, DEFAULTS.slotLabelInterval),
+        pxPerMinute: positiveOr(this.#config.pxPerMinute, DEFAULTS.pxPerMinute),
         snapDuration: this.#config.snapDuration ?? DEFAULTS.snapDuration,
         defaultTimedEventDuration: this.#config.defaultTimedEventDuration ?? DEFAULTS.defaultTimedEventDuration,
-        monthEventLimit: this.#config.monthEventLimit ?? 3,
+        monthEventLimit: Number.isInteger(monthLimit) && monthLimit >= 0 ? monthLimit : 3,
         monthEventOrder: this.#config.monthEventOrder,
         allDaySlot: this.#config.allDaySlot ?? true
       };

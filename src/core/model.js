@@ -98,7 +98,7 @@ export function normalizeRangeBound(value, allDay) {
  * @param {unknown} value
  * @returns {string | null}
  */
-function normalizeResourceId(value) {
+export function normalizeResourceId(value) {
   return value == null ? null : String(value);
 }
 
@@ -140,11 +140,109 @@ export function isInvalidCivilRange(start, end) {
 }
 
 /**
+ * Canonical id: normalized through `String(...)` everywhere, and required
+ * to be non-empty after that coercion. `""` is rejected for the same reason
+ * `reveal()` treats it as invalid: an empty key cannot address one item.
+ *
+ * @param {unknown} value
+ * @param {string} kind
+ * @returns {string}
+ */
+function normalizeId(value, kind) {
+  if (value == null || String(value) === "") {
+    throw new TypeError(`${kind} requires a non-empty id`);
+  }
+  return String(value);
+}
+
+/**
+ * `classNames` must be an array when provided. Silently iterating a string
+ * would turn `"cv-x"` into `['c', 'v', '-', 'x']`, corrupting every class.
+ *
+ * @param {unknown} value
+ * @param {string} kind
+ * @returns {string[]}
+ */
+function normalizeClassNames(value, kind) {
+  if (value == null) return [];
+  if (!Array.isArray(value)) {
+    throw new TypeError(`${kind} classNames must be an array of strings`);
+  }
+  return Array.from(value, (name) => String(name));
+}
+
+/**
+ * `extendedProps` is opaque application metadata held in one plain object.
+ * Anything else (a string spread into indexed keys, an array) is a caller
+ * bug that should fail loudly instead of being reinterpreted.
+ *
+ * @param {unknown} value
+ * @param {string} kind
+ * @returns {Record<string, unknown>}
+ */
+function normalizeExtendedProps(value, kind) {
+  if (value == null) return {};
+  if (typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(`${kind} extendedProps must be a plain object`);
+  }
+  return { ...value };
+}
+
+/**
+ * @param {unknown} item
+ * @param {string} kind
+ */
+function assertItemObject(item, kind) {
+  if (!item || typeof item !== "object" || Array.isArray(item)) {
+    throw new TypeError(`${kind} must be an object`);
+  }
+}
+
+/**
+ * Normalize a whole collection atomically: the payload must be an array,
+ * every item must normalize, and ids must be unique after normalization
+ * (`42` and `"42"` collide). Throwing here leaves the caller's previous
+ * state untouched, which is what makes a malformed source payload safe to
+ * reject without clearing valid data.
+ *
+ * Resource groups are the one collection that opts into `firstWins`:
+ * grouping is ordering and labels only, and `groupResources` has always
+ * defined duplicate group ids as first-wins — rejecting them here would
+ * break that contract for no integrity gain.
+ *
+ * @template {{ id: string }} T
+ * @param {unknown} items
+ * @param {(item: never) => T} normalize
+ * @param {string} kind
+ * @param {{ firstWins?: boolean }} [options]
+ * @returns {T[]}
+ */
+export function normalizeCollection(items, normalize, kind, options = {}) {
+  if (!Array.isArray(items)) {
+    throw new TypeError(`${kind} collection must be an array`);
+  }
+  /** @type {T[]} */
+  const normalized = [];
+  const seen = new Set();
+  for (const item of items) {
+    const entry = normalize(/** @type {never} */ (item));
+    if (seen.has(entry.id)) {
+      if (options.firstWins) continue;
+      throw new TypeError(`Duplicate ${kind} id "${entry.id}"`);
+    }
+    seen.add(entry.id);
+    normalized.push(entry);
+  }
+  return normalized;
+}
+
+/**
  * @param {EventInput | BackgroundInput} item
  * @param {"Event" | "Background"} kind
  */
 function normalizeRangeItem(item, kind) {
-  if (!item || item.id == null || item.start == null || item.end == null) {
+  assertItemObject(item, kind);
+  if (item.id == null || item.start == null || item.end == null) {
     throw new TypeError(`${kind} requires id, start and end`);
   }
   const { classNames, extendedProps, start, end, allDay = false, resourceId, ...rest } = item;
@@ -158,14 +256,14 @@ function normalizeRangeItem(item, kind) {
   }
   return {
     ...rest,
-    id: String(item.id),
+    id: normalizeId(item.id, kind),
     // An absent reference stays optional; explicit null means unassigned.
     ...(resourceId === undefined ? {} : { resourceId: normalizeResourceId(resourceId) }),
     allDay,
     start: normalizedStart,
     end: normalizedEnd,
-    classNames: Array.from(classNames ?? []),
-    extendedProps: { ...(extendedProps ?? {}) },
+    classNames: normalizeClassNames(classNames, kind),
+    extendedProps: normalizeExtendedProps(extendedProps, kind),
   };
 }
 
@@ -249,7 +347,8 @@ export function isResizable(event, calendarEditable) {
  * @returns {NormalizedResource}
  */
 export function normalizeResource(resource) {
-  if (!resource || resource.id == null) {
+  assertItemObject(resource, "Resource");
+  if (resource.id == null) {
     throw new TypeError("Resource requires id");
   }
   const { classNames, extendedProps, groupId, ...rest } = resource;
@@ -259,9 +358,9 @@ export function normalizeResource(resource) {
     droppable: true,
     ...rest,
     ...(groupId == null ? {} : { groupId: String(groupId) }),
-    id: String(resource.id),
-    classNames: Array.from(classNames ?? []),
-    extendedProps: { ...(extendedProps ?? {}) },
+    id: normalizeId(resource.id, "Resource"),
+    classNames: normalizeClassNames(classNames, "Resource"),
+    extendedProps: normalizeExtendedProps(extendedProps, "Resource"),
   });
 }
 
@@ -290,12 +389,13 @@ export function normalizeResource(resource) {
  * @returns {NormalizedResourceGroup}
  */
 export function normalizeResourceGroup(resourceGroup) {
-  if (!resourceGroup || resourceGroup.id == null) {
+  assertItemObject(resourceGroup, "Resource group");
+  if (resourceGroup.id == null) {
     throw new TypeError("Resource group requires id");
   }
   return /** @type {NormalizedResourceGroup} */ ({
     ...resourceGroup,
-    id: String(resourceGroup.id),
+    id: normalizeId(resourceGroup.id, "Resource group"),
     title: String(resourceGroup.title ?? resourceGroup.id),
   });
 }

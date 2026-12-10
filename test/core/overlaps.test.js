@@ -108,6 +108,16 @@ test("resourceIds scopes events; backgrounds stay global", () => {
   );
 });
 
+test("numeric resourceIds are normalized to the stored string ids", () => {
+  const list = events([{ id: "a", start: at("09:00"), end: at("10:00"), resourceId: 42 }]);
+  const range = { start: at("09:15"), end: at("09:45") };
+  assert.deepEqual(
+    queryOverlaps({ events: list, range, timeZone: ZONE, resourceIds: [42] }).map((entry) => entry.id),
+    ["a"],
+  );
+  assert.deepEqual(queryOverlaps({ events: list, range, timeZone: ZONE, resourceIds: [7] }), []);
+});
+
 test("filter narrows without reading class arrays", () => {
   const hits = queryOverlaps({
     backgrounds: backgrounds([

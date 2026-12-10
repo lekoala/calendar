@@ -193,11 +193,11 @@ export type ActiveSelection = {
  * @param {TimeGridOptions} input.options
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
  * @param {TimeGridHost} input.host
- * @param {(info: object) => unknown} [input.eventContent]
- * @param {(info: object) => unknown} [input.dayHeaderContent]
- * @param {(info: object) => unknown} [input.resourceHeaderContent]
- * @param {(info: object) => unknown} [input.resourceGroupContent]
- * @param {(info: object) => unknown} [input.slotLabelContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
+ * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
+ * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
+ * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
  * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean, dispose: () => void }}
  */
 export declare function renderTimeGrid({ dates, resources, view, resourceGroups, events, backgrounds, options, now, host, eventContent, dayHeaderContent, resourceHeaderContent, resourceGroupContent, slotLabelContent, }: {
@@ -210,11 +210,11 @@ export declare function renderTimeGrid({ dates, resources, view, resourceGroups,
     options: TimeGridOptions;
     now?: Temporal.ZonedDateTime;
     host: TimeGridHost;
-    eventContent?: (info: object) => unknown;
-    dayHeaderContent?: (info: object) => unknown;
-    resourceHeaderContent?: (info: object) => unknown;
-    resourceGroupContent?: (info: object) => unknown;
-    slotLabelContent?: (info: object) => unknown;
+    eventContent?: import("./dom.js").EventContent;
+    dayHeaderContent?: import("./dom.js").DayHeaderContent;
+    resourceHeaderContent?: import("./dom.js").ResourceHeaderContent;
+    resourceGroupContent?: import("./dom.js").ResourceGroupContent;
+    slotLabelContent?: import("./dom.js").SlotLabelContent;
 }): {
     fragment: DocumentFragment;
     update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean;

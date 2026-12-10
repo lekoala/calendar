@@ -24,5 +24,17 @@
         "useSemanticElements": "off"
       }
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["demo/**"],
+      "formatter": { "enabled": false },
+      "linter": {
+        "rules": {
+          "correctness": { "noUnusedVariables": "off" },
+          "suspicious": { "noRedundantUseStrict": "off" }
+        }
+      }
+    }
+  ]
 }
