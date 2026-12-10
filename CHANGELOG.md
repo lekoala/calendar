@@ -1,5 +1,58 @@
 # Changelog
 
+## Unreleased
+
+### Breaking changes
+
+* The never-consumed `slot-duration` attribute (and its internal option) is
+  removed. Grid hour lines were always fixed at 60-minute steps; use
+  `slotLabelInterval` for label density and `snapDuration` for snapping.
+* `configure()` now throws a `TypeError` synchronously for values it
+  previously coerced, ignored, or deferred to render time: coerced types
+  (`pxPerMinute: true`, `dayCount: "7"`), fractional-minute durations,
+  invalid weekdays, invalid `timeZone` names, malformed `locale` tags, and
+  non-function hooks/sources. Consumers passing such values must fix them;
+  a rejected call leaves the running configuration untouched.
+* Duplicate ids are rejected: the `events`, `resources` and `backgrounds`
+  setters and `addEvent()` throw, and source payloads with duplicate ids
+  fire `calendar:loaderror` instead of replacing state. Replays of created
+  sync messages through `addEvent()` therefore throw on the duplicate —
+  route replays through `updateEvent()`, which still upserts by id.
+  (`resourceGroups` keeps its first-wins rule for duplicate group ids.)
+* Malformed items are rejected instead of silently reinterpreted:
+  non-array or non-string `classNames`, non-plain-object `extendedProps`
+  (`Map`, `Set`, class instances), and empty ids.
+* An event or background source resolving to `null`/`undefined` — like any
+  other non-array payload — is now a load error preserving current data,
+  instead of clearing the collection. Only an explicit
+  `calendar.events = null` assignment clears a collection.
+* `slotLabelContent` receives `time: null` at the exclusive `24:00` end of
+  day (`minutes >= 1440`) instead of a constrained `23:00` (the wrong
+  position in the grid). Hooks that read `time.hour` unguarded at the
+  closing label must handle `null` or use `minutes`, which stays
+  authoritative there.
+* Assigning `calendar.date` an unparseable value now throws synchronously
+  instead of producing an unhandled rejection from `gotoDate()`.
+
+### Fixed
+
+* `configure()` validates before merging, so a rejected payload leaves the
+  running configuration (and pending source scope) untouched instead of
+  surfacing inside a later render. Collection setters normalize the whole
+  payload before replacing state, so a rejected replacement also keeps
+  pending optimistic-mutation undo tickets.
+* Long-press watchers are disposed with their node when incremental
+  rendering replaces it (keyed by node, like gesture disposers), with the
+  grid, and filtered by pointer id — a re-render never leaves a live timer
+  firing on, or retaining, a detached node.
+* Sticky header stacking falls back to the content rect when
+  `borderBoxSize` is unavailable at the older end of the browser floor.
+* `getEventOverlaps` normalizes numeric `resourceIds` like stored ids, and
+  `checkInteraction` no longer rejects civil-date targets its own range
+  context accepts.
+* Content-hook info objects and `CalendarConfig` are fully typed in the
+  generated declarations and nameable from the package root.
+
 ## 0.5.0 - 2026-11-27
 
 See [docs/MIGRATION-0.5.md](docs/MIGRATION-0.5.md) for the consumer-facing

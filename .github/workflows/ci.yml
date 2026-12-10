@@ -33,8 +33,10 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends unzip
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # `verify` already ran `sync` and its generated-artifact gate, so each
-      # shard can trust the committed dist instead of rebuilding three times.
+      # The browser scripts run `sync` themselves, so each shard tests a
+      # bundle regenerated from the checked-out source instead of trusting
+      # whatever dist a previous run left behind. The dist smoke below is
+      # the separate intention: it exercises the committed artifacts.
       - name: Browser behavior suite (${{ matrix.shard }}/3)
         run: bun run test:browser:all --shard=${{ matrix.shard }}/3
       # The dist smoke build is independent of sharding; run it once.
@@ -62,6 +64,6 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends unzip
       - uses: oven-sh/setup-bun@v2
       - run: bun install --frozen-lockfile
-      # `verify` already regenerated and gated the committed dist.
+      # `test:showcase` runs `sync` first, like the browser suites.
       - name: Showcase suite
         run: bun run test:showcase

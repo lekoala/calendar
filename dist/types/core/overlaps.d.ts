@@ -22,9 +22,9 @@ export type OverlapQuery = {
      */
     timeZone?: string;
     /**
-     * keep only entries of these resources; `[]` means no filter
+     * keep only entries of these resources; `[]` means no filter. Ids are normalized like everywhere else, so `42` and `"42"` name the same resource
      */
-    resourceIds?: string[];
+    resourceIds?: Array<string | number>;
     includeBackgrounds?: boolean;
     filter?: (entry: OverlapEntry) => boolean;
 };
@@ -77,7 +77,7 @@ export type RangeContext = {
  * @property {Array<import("./model.js").NormalizedBackground>} [backgrounds]
  * @property {OverlapRange} range
  * @property {string} [timeZone] IANA zone used to project boundaries to instants
- * @property {string[]} [resourceIds] keep only entries of these resources; `[]` means no filter
+ * @property {Array<string | number>} [resourceIds] keep only entries of these resources; `[]` means no filter. Ids are normalized like everywhere else, so `42` and `"42"` name the same resource
  * @property {boolean} [includeBackgrounds]
  * @property {(entry: OverlapEntry) => boolean} [filter]
  */

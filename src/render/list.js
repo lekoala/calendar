@@ -27,9 +27,9 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  * @param {string} [input.options.timeZone]
  * @param {string} [input.options.locale] BCP 47 tag for default day headers; hooks stay authoritative
  * @param {import("../core/labels.js").CalendarLabels} [input.options.labels] fixed UI strings, defaulting to English
- * @param {(info: object) => unknown} [input.eventContent]
- * @param {(info: object) => unknown} [input.dayHeaderContent]
- * @param {(info: object) => unknown} [input.backgroundContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
+ * @param {import("./dom.js").BackgroundContent} [input.backgroundContent]
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
  * @returns {DocumentFragment}
  */
@@ -121,7 +121,7 @@ export function renderList({
  * @param {import("../core/list-rows.js").ListRow & { kind: "background" }} row
  * @param {Temporal.PlainDate} date
  * @param {import("../core/labels.js").CalendarLabels} labels
- * @param {((info: object) => unknown) | undefined} backgroundContent
+ * @param {import("./dom.js").BackgroundContent | undefined} backgroundContent
  * @returns {HTMLElement}
  */
 function renderBackgroundRow(row, date, labels, backgroundContent) {

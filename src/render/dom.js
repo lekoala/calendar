@@ -1,4 +1,102 @@
 /**
+ * What a content hook may return. A string becomes text content, a `Node`
+ * (including a `DocumentFragment`) is appended, and `null`/`undefined`
+ * keeps the renderer's built-in default. Hooks never return HTML strings:
+ * markup is built with DOM APIs by the application.
+ *
+ * @typedef {string | Node | null | undefined} ContentResult
+ */
+
+/**
+ * @typedef {object} EventContentInfo
+ * @property {import("../core/model.js").NormalizedEvent} event
+ * @property {import("temporal-polyfill").Temporal.PlainDate} date civil date of the rendered segment
+ * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/month/list views
+ * @property {import("../core/temporal.js").TemporalState} temporalState past/current/future against the render instant
+ * @property {HTMLElement} element the node about to receive the content
+ */
+
+/**
+ * @typedef {(info: EventContentInfo) => ContentResult} EventContent
+ */
+
+/**
+ * @typedef {object} DayHeaderContentInfo
+ * @property {import("temporal-polyfill").Temporal.PlainDate} date
+ * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/list views
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: DayHeaderContentInfo) => ContentResult} DayHeaderContent
+ */
+
+/**
+ * @typedef {object} ResourceHeaderContentInfo
+ * @property {import("../core/model.js").CalendarResource} resource
+ * @property {import("temporal-polyfill").Temporal.PlainDate[]} dates rendered dates, in column order
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: ResourceHeaderContentInfo) => ContentResult} ResourceHeaderContent
+ */
+
+/**
+ * @typedef {object} ResourceGroupContentInfo
+ * @property {import("../core/model.js").CalendarResourceGroup} group
+ * @property {Array<import("../core/model.js").CalendarResource>} resources members of this group, in column order
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: ResourceGroupContentInfo) => ContentResult} ResourceGroupContent
+ */
+
+/**
+ * Axis label at one minute boundary. `time` is a `import("temporal-polyfill").Temporal.PlainTime`
+ * inside the day and `null` only at the exclusive end of day
+ * (`minutes >= 1440`): the closing boundary has no representable clock
+ * time, and it must never be reported as `00:00`, which is the start of
+ * the same grid. The fallback renders it as the legacy `24:00` edge.
+ *
+ * @typedef {object} SlotLabelContentInfo
+ * @property {import("temporal-polyfill").Temporal.PlainTime | null} time null at the exclusive end of day (`minutes >= 1440`)
+ * @property {number} minutes minutes after midnight
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: SlotLabelContentInfo) => ContentResult} SlotLabelContent
+ */
+
+/**
+ * @typedef {object} MoreLinkContentInfo
+ * @property {import("temporal-polyfill").Temporal.PlainDate} date
+ * @property {Array<import("../core/model.js").NormalizedEvent>} events every event overlapping the day cell, in display order
+ * @property {number} hidden how many events the `+n more` button stands for
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: MoreLinkContentInfo) => ContentResult} MoreLinkContent
+ */
+
+/**
+ * @typedef {object} BackgroundContentInfo
+ * @property {import("../core/model.js").NormalizedBackground} background
+ * @property {import("temporal-polyfill").Temporal.PlainDate} date
+ * @property {import("temporal-polyfill").Temporal.ZonedDateTime | null} start slice start on `date`, null for all-day backgrounds
+ * @property {import("temporal-polyfill").Temporal.ZonedDateTime | null} end slice end on `date`, null for all-day backgrounds
+ * @property {boolean} allDay
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: BackgroundContentInfo) => ContentResult} BackgroundContent
+ */
+
+/**
  * A missing hook result leaves the caller free to render its default.
  *
  * @param {HTMLElement} element
@@ -33,7 +131,7 @@ export function emitCalendarEvent(target, name, detail, { cancelable = false } =
 export function elementAtPoint(origin, x, y) {
   const tree = origin.getRootNode();
   const hitRoot = tree instanceof ShadowRoot ? tree : origin.ownerDocument;
-  return hitRoot.elementFromPoint(x, y);
+  return hitRoot.elementFromPoint?.(x, y) ?? origin.ownerDocument.elementFromPoint?.(x, y) ?? null;
 }
 
 /**

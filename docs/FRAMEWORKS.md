@@ -18,8 +18,8 @@ or for registering a custom tag name.
 
 ## Rules that apply to every framework
 
-- **Attributes are strings.** `view`, `date`, `slot-min`, `slot-max` and
-  `slot-duration` are fine as attributes.
+- **Attributes are strings.** `view`, `date`, `slot-min` and `slot-max`
+  are fine as attributes.
 - **Data is a property.** Assign `events`, `resources`, `backgrounds` and
   `resourceGroups` as JavaScript arrays on the element, never as serialized
   attributes.

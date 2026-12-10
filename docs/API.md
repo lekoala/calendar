@@ -105,6 +105,18 @@ midnights in `calendar.timeZone` is what makes an all-day range comparable
 to timed events (`getEventOverlaps`), and two consecutive civil midnights
 span the real 23-/25-hour DST day without the civil day changing meaning.
 
+Wall-clock targets on transition days follow one explicit rule per input
+path, which performance work must not change silently: pointer and
+selection targets convert wall minutes with Temporal's default
+("compatible") disambiguation, so a nonexistent spring-forward time shifts
+forward to the first valid instant and a repeated autumn time resolves to
+its earlier occurrence; keyboard nudges instead add elapsed
+minutes/duration on the instant timeline. On a transition day the two paths
+can therefore land an hour apart for the same nominal wall target.
+Unifying them is a deliberate product decision requiring its own browser
+tests on spring-forward and fall-back dates, not a side effect of an
+optimization.
+
 All-day scope in the time grid is the **lane**: see config `allDaySlot` and
 VIEWS. All-day ranges are civil and half-open, and must cover **at least one
 day**: `end` must be after `start` (`2026-09-03` to `2026-09-04` is one day).
@@ -241,7 +253,7 @@ calendar.configure({
 
 `firstDay` and `hiddenDays` use the ISO weekday numbering Temporal exposes, `1` = Monday through `7` = Sunday. `0` is accepted as an alias for Sunday, since that is what `Date.prototype.getDay` returns and the two conventions agree on every other day. `firstDay` sets where a civil week starts, for both week anchoring and month week derivation. `hiddenDays` lists weekdays that are never rendered; hiding all seven is ignored rather than rendering an empty calendar.
 
-`dayCount` overrides the visible-day count of rolling views (`day`, `threeDays`, `resourceDay`, `resourceThreeDays`, `list`): `view: "day"` plus `dayCount: 4` is a four-day rolling window, no new view name needed, and `threeDays`/`resourceThreeDays` stay convenient presets for `3`. It counts visible days, so hidden days stretch the civil span without shortening the count; a non-positive or non-integer value falls back to the view preset. `week` and `month` ignore it: a week stays the civil week containing the anchor, then drops hidden days. `prev()`/`next()` page rolling views by the effective visible count and week-anchored views by whole weeks.
+`dayCount` overrides the visible-day count of rolling views (`day`, `threeDays`, `resourceDay`, `resourceThreeDays`, `list`): `view: "day"` plus `dayCount: 4` is a four-day rolling window, no new view name needed, and `threeDays`/`resourceThreeDays` stay convenient presets for `3`. It counts visible days, so hidden days stretch the civil span without shortening the count; `configure()` rejects a non-positive or non-integer value. `week` and `month` ignore it: a week stays the civil week containing the anchor, then drops hidden days. `prev()`/`next()` page rolling views by the effective visible count and week-anchored views by whole weeks.
 
 `dayCount` follows FullCalendar v6 semantics: it guarantees the requested number of visible days, regardless of `hiddenDays`; hidden days therefore extend the underlying civil range.
 
@@ -249,7 +261,14 @@ calendar.configure({
 
 `allDaySlot` controls the all-day lane in time grids. It defaults to `true`, and the lane renders only when an all-day event or background is visible in the current range (an empty lane takes no space). `false` hides all-day events/backgrounds from time grids deliberately; month and list remain date-driven and keep showing them.
 
-Everything here is set through `configure()` rather than through attributes. Content hooks cannot be attributes at all, and keeping the options that drive date derivation in one place avoids an attribute-versus-property precedence rule. Serializable options may still gain attributes later. Time-grid bounds are the exception: `slot-min`, `slot-max` and `slot-duration` are attributes only, and `configure({ slotMin })` does not translate them.
+Everything here is set through `configure()` rather than through attributes. Content hooks cannot be attributes at all, and keeping the options that drive date derivation in one place avoids an attribute-versus-property precedence rule. Serializable options may still gain attributes later. Time-grid bounds are the exception: `slot-min` and `slot-max` are attributes only, and `configure({ slotMin })` does not translate them.
+
+Configuration and collection setters validate at entry, synchronously:
+
+- `configure()` throws a `TypeError` before merging anything when a numeric option is not a finite positive number (`pxPerMinute`, `slotLabelInterval`), a duration does not resolve to a positive whole number of minutes without a relative-to anchor (`snapDuration`, `defaultTimedEventDuration` — calendar-unit durations such as `{ months: 1 }` and fractional minutes such as 90 seconds are rejected, because every consumer adds integer `{ minutes }` fields), `dayCount` is not a safe positive integer, `firstDay`/`hiddenDays` are not ISO weekdays, `timeZone` is not a valid IANA name, `locale` is not a valid BCP 47 tag (a blank string stays valid and means no locale), `editable`/`allDaySlot` are not booleans, `listBackgrounds` is neither boolean nor predicate, or a hook/source/policy option is not a function. The JavaScript surface does not coerce: `dayCount: "7"` or `pxPerMinute: true` are rejected, never reinterpreted (HTML attributes remain the string-parsing surface). A rejected call leaves the running configuration untouched.
+- The `events`, `resources` and `backgrounds` setters normalize the whole collection before replacing state, and reject duplicate ids after normalization (`42` and `"42"` are the same id); `resourceGroups` keeps its long-standing first-wins rule for duplicate group ids, since grouping is ordering and labels only. `addEvent()` likewise refuses an id that is already present. A malformed item — a string `classNames` or one with non-string entries, non-plain-object `extendedProps` (a `Map`, `Set` or class instance would lose its content in a spread), an empty id — throws instead of being silently reinterpreted.
+- A source that resolves to anything but an array — including `null`/`undefined` from a forgotten `return` — is a load error, not an empty result: `calendar:loaderror` fires and the previous events and backgrounds stay in place. Both collections normalize before either publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
+- Assigning `calendar.date` validates synchronously and throws for an unparseable value, instead of surfacing an unhandled rejection from `gotoDate()`.
 
 ## Sources
 
@@ -806,7 +825,7 @@ hooks that also depend on application state.
 
 Every rendered event node carries `data-temporal-state="past|current|future"`, derived from its canonical range against the render's `now` (`end <= now` is past, `start <= now < end` is current). `eventContent` receives the same value as `info.temporalState`. The fact ages live without refetch: the render arms a single one-shot timer to the next visible start/end boundary, which triggers the next render. The core never derives `editable`/`movable`/`resizable` from it; policy stays application-side. Style the fact from the application with plain attribute selectors (`[data-temporal-state="past"]`); the core ships no temporal styling.
 
-`slotLabelContent({ time, minutes, element })` renders one time axis label; `time` is a `Temporal.PlainTime` and `minutes` its offset from midnight. `moreLinkContent({ date, events, hidden, element })` renders the month `+n more` button, where `events` is the day's full list and `hidden` the count that did not fit.
+`slotLabelContent({ time, minutes, element })` renders one time axis label; `time` is a `Temporal.PlainTime` inside the day and `minutes` its offset from midnight. At the exclusive end of day (`minutes >= 1440`, a `24:00` slot-max) `time` is `null`: the closing boundary has no representable clock time, and it is never reported as `00:00` (the start of the same grid) or constrained to `23:00`. `minutes` stays authoritative there; the fallback label renders the legacy `24:00` edge. `moreLinkContent({ date, events, hidden, element })` renders the month `+n more` button, where `events` is the day's full list and `hidden` the count that did not fit.
 
 `listBackgrounds` is `false` by default. `true` lists every background as an inert list row; a predicate `(background) => boolean` lists only the ranges it returns `true` for, without touching the shared `backgrounds` collection the grids paint (opening hours can stay paint while blocked ranges become rows).
 

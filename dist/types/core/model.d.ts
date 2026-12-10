@@ -120,6 +120,15 @@ export type CalendarBackground = {
  */
 export declare function normalizeRangeBound(value: unknown, allDay: boolean): Temporal.ZonedDateTime | Temporal.PlainDate;
 /**
+ * Canonical `resourceId`: `null` when unset, otherwise a string. Resource ids
+ * and event resource references are stringified here so a numeric SQL id does
+ * not silently detach its event from the matching resource column.
+ *
+ * @param {unknown} value
+ * @returns {string | null}
+ */
+export declare function normalizeResourceId(value: unknown): string | null;
+/**
  * True when a canonical `[start, end)` range is inverted (`end < start`).
  * Timed and civil bounds are compared with their own `Temporal` relation;
  * equal-length and mixed-type pairs are never inverted (mixed types are
@@ -140,6 +149,30 @@ export declare function isInvertedRange(start: unknown, end: unknown): boolean;
  * @returns {boolean}
  */
 export declare function isInvalidCivilRange(start: unknown, end: unknown): boolean;
+/**
+ * Normalize a whole collection atomically: the payload must be an array,
+ * every item must normalize, and ids must be unique after normalization
+ * (`42` and `"42"` collide). Throwing here leaves the caller's previous
+ * state untouched, which is what makes a malformed source payload safe to
+ * reject without clearing valid data.
+ *
+ * Resource groups are the one collection that opts into `firstWins`:
+ * grouping is ordering and labels only, and `groupResources` has always
+ * defined duplicate group ids as first-wins — rejecting them here would
+ * break that contract for no integrity gain.
+ *
+ * @template {{ id: string }} T
+ * @param {unknown} items
+ * @param {(item: never) => T} normalize
+ * @param {string} kind
+ * @param {{ firstWins?: boolean }} [options]
+ * @returns {T[]}
+ */
+export declare function normalizeCollection<T extends {
+    id: string;
+}>(items: unknown, normalize: (item: never) => T, kind: string, options?: {
+    firstWins?: boolean;
+}): T[];
 /**
  * An omitted `editable` stays undecided so the calendar default still applies.
  *

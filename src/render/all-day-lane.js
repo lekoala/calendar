@@ -25,7 +25,7 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @param {import("../core/labels.js").CalendarLabels} input.labels
  * @param {string} input.gridTemplate
  * @param {import("./time-grid.js").TimeGridHost} input.host
- * @param {(info: object) => unknown} [input.eventContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
  * @param {(event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState} input.stateOf
  * @param {{ suppressClick: boolean, longPressConsumed: boolean }} input.interaction
  * @param {(clientX: number) => number} input.columnIndexAtX

@@ -63,16 +63,16 @@ export type CalendarConfig = {
     listBackgrounds?: boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean);
     eventSource?: (query: EventSourceQuery) => Promise<unknown[]>;
     backgroundSource?: (query: EventSourceQuery) => Promise<unknown[]>;
-    eventContent?: (info: object) => unknown;
-    dayHeaderContent?: (info: object) => unknown;
-    resourceHeaderContent?: (info: object) => unknown;
-    resourceGroupContent?: (info: object) => unknown;
-    slotLabelContent?: (info: object) => unknown;
-    moreLinkContent?: (info: object) => unknown;
+    eventContent?: import("./render/dom.js").EventContent;
+    dayHeaderContent?: import("./render/dom.js").DayHeaderContent;
+    resourceHeaderContent?: import("./render/dom.js").ResourceHeaderContent;
+    resourceGroupContent?: import("./render/dom.js").ResourceGroupContent;
+    slotLabelContent?: import("./render/dom.js").SlotLabelContent;
+    moreLinkContent?: import("./render/dom.js").MoreLinkContent;
     /**
      * content of a list background row (`listBackgrounds`)
      */
-    backgroundContent?: (info: object) => unknown;
+    backgroundContent?: import("./render/dom.js").BackgroundContent;
     /**
      * synchronous gate for user-originated interactions (pointer, keyboard, external drop, selection); programmatic mutations never consult it
      */
@@ -353,14 +353,14 @@ export declare class CalendarViewElement extends HTMLElement {
      * narrows further without reading class arrays.
      *
      * @param {{ start: unknown, end: unknown }} range
-     * @param {{ resourceIds?: string[], includeBackgrounds?: boolean, filter?: (entry: { kind: "event" | "background", event?: import("./core/model.js").NormalizedEvent, background?: import("./core/model.js").NormalizedBackground }) => boolean }} [options]
+     * @param {{ resourceIds?: Array<string | number>, includeBackgrounds?: boolean, filter?: (entry: { kind: "event" | "background", event?: import("./core/model.js").NormalizedEvent, background?: import("./core/model.js").NormalizedBackground }) => boolean }} [options]
      * @returns {Array<import("./core/model.js").NormalizedEvent | import("./core/model.js").NormalizedBackground>}
      */
     getEventOverlaps(range: {
         start: unknown;
         end: unknown;
     }, options?: {
-        resourceIds?: string[];
+        resourceIds?: Array<string | number>;
         includeBackgrounds?: boolean;
         filter?: (entry: {
             kind: "event" | "background";

@@ -178,6 +178,14 @@ export declare function durationMinutes(duration: Temporal.Duration | Parameters
  * hold: whole days roll into the civil date, so `1440` becomes the next
  * midnight instead of being constrained to `23:00` by `PlainTime.from`.
  *
+ * DST semantics are a deliberate per-path rule, not an accident of this
+ * helper: pointer/selection targets resolve wall times here with Temporal's
+ * default "compatible" disambiguation (nonexistent times shift forward,
+ * repeated times take the earlier occurrence), while keyboard nudges add
+ * elapsed minutes on the instant timeline. The two paths can differ by an
+ * hour on transition days; unifying them needs its own product decision
+ * with browser tests, and must not ride along with derivation refactors.
+ *
  * @param {Temporal.PlainDate | string} date
  * @param {number} minutes
  * @param {string} timeZone

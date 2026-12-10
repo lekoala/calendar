@@ -1,4 +1,5 @@
 import { Temporal } from "temporal-polyfill";
+import { normalizeResourceId } from "./model.js";
 import { instantRangeOf } from "./slicing.js";
 
 /**
@@ -42,7 +43,7 @@ function comparisonRange(start, end, timeZone) {
  * @property {Array<import("./model.js").NormalizedBackground>} [backgrounds]
  * @property {OverlapRange} range
  * @property {string} [timeZone] IANA zone used to project boundaries to instants
- * @property {string[]} [resourceIds] keep only entries of these resources; `[]` means no filter
+ * @property {Array<string | number>} [resourceIds] keep only entries of these resources; `[]` means no filter. Ids are normalized like everywhere else, so `42` and `"42"` name the same resource
  * @property {boolean} [includeBackgrounds]
  * @property {(entry: OverlapEntry) => boolean} [filter]
  */
@@ -155,7 +156,9 @@ export function queryOverlaps({
   const endMs = endInstant.epochMilliseconds;
   if (!(endMs > startMs)) return [];
 
-  const scoped = Array.from(resourceIds ?? []);
+  const scoped = Array.from(resourceIds ?? [], normalizeResourceId).filter(
+    (/** @type {string | null} */ id) => id !== null,
+  );
   /** @type {Array<import("./model.js").NormalizedEvent | import("./model.js").NormalizedBackground>} */
   const hits = [];
 

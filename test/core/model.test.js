@@ -5,9 +5,11 @@ import {
   isMovable,
   isResizable,
   normalizeBackground,
+  normalizeCollection,
   normalizeEvent,
   normalizeRangeBound,
   normalizeResource,
+  normalizeResourceGroup,
   sameRange,
 } from "../../src/core/model.js";
 
@@ -197,6 +199,137 @@ test("normalizeBackground rejects an empty all-day range", () => {
 test("normalizeEvent allows a zero-length range", () => {
   const event = normalizeEvent({ id: "a", ...TIMED, end: TIMED.start });
   assert.equal(String(event.start), String(event.end));
+});
+
+test("normalizeEvent rejects an empty id but accepts numeric zero", () => {
+  assert.throws(() => normalizeEvent({ id: "", ...TIMED }), TypeError);
+  assert.equal(normalizeEvent({ id: 0, ...TIMED }).id, "0");
+  assert.throws(() => normalizeResource({ id: "" }), TypeError);
+});
+
+test("normalizeCollection rejects non-string classNames entries instead of coercing them", () => {
+  assert.throws(() => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: [1] })), TypeError);
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: [null] })),
+    TypeError,
+  );
+});
+
+test("normalizeEvent requires extendedProps to be a plain object, not a Map/Set/instance", () => {
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Map([["k", 1]]) })),
+    TypeError,
+  );
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Set([1]) })),
+    TypeError,
+  );
+  class Bag {
+    kind = "x";
+  }
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: new Bag() })),
+    TypeError,
+  );
+  const bare = Object.create(null);
+  bare.kind = "x";
+  assert.deepEqual(
+    normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: bare })).extendedProps,
+    { kind: "x" },
+  );
+});
+
+test("normalizeEvent rejects a string classNames instead of splitting it into characters", () => {
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, classNames: "cv-x" })),
+    TypeError,
+  );
+  assert.throws(() => normalizeResource(/** @type {any} */ ({ id: "r", classNames: "cv-x" })), TypeError);
+});
+
+test("normalizeEvent rejects non-object extendedProps instead of spreading them into keys", () => {
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: "meta" })),
+    TypeError,
+  );
+  assert.throws(
+    () => normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: [1, 2] })),
+    TypeError,
+  );
+  assert.deepEqual(
+    normalizeEvent(/** @type {any} */ ({ id: "a", ...TIMED, extendedProps: null })).extendedProps,
+    {},
+  );
+});
+
+test("normalizeCollection requires an array payload", () => {
+  // A single event object used to become [] through Array.from, silently
+  // clearing state; it must now fail so a source error stays observable.
+  assert.throws(() => normalizeCollection({ id: "a", ...TIMED }, normalizeEvent, "Event"), TypeError);
+  assert.throws(() => normalizeCollection("a", normalizeEvent, "Event"), TypeError);
+});
+
+test("normalizeCollection rejects duplicate ids after normalization", () => {
+  assert.throws(
+    () =>
+      normalizeCollection(
+        [
+          { id: "a", ...TIMED },
+          { id: "a", ...TIMED },
+        ],
+        normalizeEvent,
+        "Event",
+      ),
+    /Duplicate Event id "a"/,
+  );
+  // `42` and `"42"` are the same id once normalized.
+  assert.throws(
+    () =>
+      normalizeCollection(
+        [
+          { id: 42, ...TIMED },
+          { id: "42", ...TIMED },
+        ],
+        normalizeEvent,
+        "Event",
+      ),
+    TypeError,
+  );
+  const resources = normalizeCollection([{ id: 1 }, { id: 2 }], normalizeResource, "Resource");
+  assert.deepEqual(
+    resources.map((resource) => resource.id),
+    ["1", "2"],
+  );
+});
+
+test("normalizeCollection keeps first-wins duplicates only when the collection opts in", () => {
+  // Resource groups: ordering/labels only, first duplicate wins (the
+  // long-standing groupResources contract).
+  const groups = normalizeCollection(
+    [
+      { id: "g", title: "First" },
+      { id: "g", title: "Second" },
+    ],
+    normalizeResourceGroup,
+    "Resource group",
+    { firstWins: true },
+  );
+  assert.deepEqual(
+    groups.map((group) => group.title),
+    ["First"],
+  );
+  assert.throws(
+    () =>
+      normalizeCollection(
+        [
+          { id: "g", title: "First" },
+          { id: "g", title: "Second" },
+        ],
+        normalizeResourceGroup,
+        "Resource group",
+      ),
+    TypeError,
+  );
 });
 
 test("normalizeBackground rejects an inverted range", () => {

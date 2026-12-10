@@ -18,7 +18,7 @@ import { Temporal } from "temporal-polyfill";
  * @param {import("../core/labels.js").CalendarLabels} input.labels
  * @param {string} input.gridTemplate
  * @param {import("./time-grid.js").TimeGridHost} input.host
- * @param {(info: object) => unknown} [input.eventContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
  * @param {(event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState} input.stateOf
  * @param {{ suppressClick: boolean, longPressConsumed: boolean }} input.interaction
  * @param {(clientX: number) => number} input.columnIndexAtX
@@ -35,7 +35,7 @@ export declare function createAllDayLane({ columns, dates, events, backgrounds, 
     labels: import("../core/labels.js").CalendarLabels;
     gridTemplate: string;
     host: import("./time-grid.js").TimeGridHost;
-    eventContent?: (info: object) => unknown;
+    eventContent?: import("./dom.js").EventContent;
     stateOf: (event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState;
     interaction: {
         suppressClick: boolean;

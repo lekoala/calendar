@@ -25,8 +25,8 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  * @param {import("../core/labels.js").CalendarLabels} [input.options.labels] fixed UI strings, defaulting to English
  * @param {(a: import("../core/model.js").NormalizedEvent, b: import("../core/model.js").NormalizedEvent) => number} [input.options.monthEventOrder]
  * @param {number} [input.options.monthEventLimit]
- * @param {(info: object) => unknown} [input.eventContent]
- * @param {(info: object) => unknown} [input.moreLinkContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").MoreLinkContent} [input.moreLinkContent]
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
  * @param {(range: { start: unknown, end: unknown, resourceId?: string | null }) => import("../core/overlaps.js").RangeContext} [input.getRangeContext] canonical range context for the selected day
  * @param {(input: {

@@ -98,7 +98,6 @@ The `week` and `month` views ignore `dayCount`. For rolling views (`day`, `three
 | `firstDay`, `hiddenDays` | Same concepts through `configure()`; ISO weekdays 1–7, with `0` accepted for Sunday |
 | `weekends: false` | `configure({ hiddenDays: [6, 7] })` |
 | `slotMinTime`, `slotMaxTime` | `slot-min`, `slot-max` attributes; `24:00` is a valid exclusive end |
-| `slotDuration` | `slot-duration` attribute (minutes) |
 | `snapDuration` | `configure({ snapDuration: Temporal.Duration.from({ minutes: 15 }) })` |
 | `slotLabelInterval` | `configure({ slotLabelInterval: 60 })` (minutes) |
 | `scrollTime` / `scrollToTime()` | Call `scrollToTime("09:00")`; there is no auto `scrollTime` option |
@@ -109,7 +108,7 @@ The `week` and `month` views ignore `dayCount`. For rolling views (`day`, `three
 | `eventDidMount` / day DOM decoration | Hook `info.element` where available; otherwise `calendar:render` |
 | `businessHours` | Build `backgrounds` and evaluate your own policy (not automatic) |
 
-Be careful about naming: FullCalendar's `slotDuration` is a duration input (for example `"00:30:00"`); `<calendar-view slot-duration="30">` is a number of **minutes**. `slotLabelInterval` controls label density, not the grid's slot size.
+There is no `slotDuration` equivalent: the grid's hour lines are fixed at 60-minute steps, and `slotLabelInterval` controls label density, not the grid's slot size. Snapping granularity is `snapDuration`.
 
 ## 3. Convert the event model before wiring the UI
 

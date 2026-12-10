@@ -110,11 +110,11 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @param {TimeGridOptions} input.options
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
  * @param {TimeGridHost} input.host
- * @param {(info: object) => unknown} [input.eventContent]
- * @param {(info: object) => unknown} [input.dayHeaderContent]
- * @param {(info: object) => unknown} [input.resourceHeaderContent]
- * @param {(info: object) => unknown} [input.resourceGroupContent]
- * @param {(info: object) => unknown} [input.slotLabelContent]
+ * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
+ * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
+ * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
+ * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
  * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean, dispose: () => void }}
  */
 export function renderTimeGrid({
@@ -277,7 +277,7 @@ export function renderTimeGrid({
    * @param {HTMLElement} target
    * @param {(press: PointerEvent) => void} onFire
    * @param {(press: PointerEvent) => boolean} [shouldIgnore] skip presses handled elsewhere (e.g. event presses bubbling to the day body)
-   * @returns {void}
+   * @returns {() => void} disposer removing every listener and pending timer; the grid registers it so a re-render never leaves a live watcher on a detached node
    */
   function watchLongPress(target, onFire, shouldIgnore) {
     let timer = 0;
@@ -290,7 +290,8 @@ export function renderTimeGrid({
         timer = 0;
       }
     };
-    target.addEventListener("pointerdown", (nativeEvent) => {
+    /** @param {PointerEvent} nativeEvent */
+    const onDown = (nativeEvent) => {
       if (nativeEvent.pointerType === "mouse" || nativeEvent.button !== 0) return;
       if (shouldIgnore?.(nativeEvent)) return;
       pointerId = nativeEvent.pointerId;
@@ -299,21 +300,40 @@ export function renderTimeGrid({
       clear();
       timer = window.setTimeout(() => {
         timer = 0;
-        if (!host.isConnected()) return;
+        // A re-render can detach the target while the element stays
+        // connected: the press context is gone, so firing would dispatch
+        // against a dead grid.
+        if (!host.isConnected() || !target.isConnected) return;
         interaction.longPressConsumed = true;
         interaction.suppressClick = true;
         onFire(nativeEvent);
       }, LONG_PRESS_MS);
-    });
-    target.addEventListener("pointermove", (nativeEvent) => {
+    };
+    /** @param {PointerEvent} nativeEvent */
+    const onMove = (nativeEvent) => {
       if (timer === 0 || nativeEvent.pointerId !== pointerId) return;
       if (Math.hypot(nativeEvent.clientX - startX, nativeEvent.clientY - startY) > LONG_PRESS_PX) {
         clear();
       }
-    });
-    target.addEventListener("pointerup", clear);
-    target.addEventListener("pointercancel", clear);
-    target.addEventListener("lostpointercapture", clear);
+    };
+    /** @param {PointerEvent} nativeEvent */
+    const onRelease = (nativeEvent) => {
+      // One pointer lifting must not cancel another pointer's armed timer.
+      if (timer !== 0 && nativeEvent.pointerId === pointerId) clear();
+    };
+    target.addEventListener("pointerdown", onDown);
+    target.addEventListener("pointermove", onMove);
+    target.addEventListener("pointerup", onRelease);
+    target.addEventListener("pointercancel", onRelease);
+    target.addEventListener("lostpointercapture", onRelease);
+    return () => {
+      clear();
+      target.removeEventListener("pointerdown", onDown);
+      target.removeEventListener("pointermove", onMove);
+      target.removeEventListener("pointerup", onRelease);
+      target.removeEventListener("pointercancel", onRelease);
+      target.removeEventListener("lostpointercapture", onRelease);
+    };
   }
 
   /**
@@ -380,11 +400,20 @@ export function renderTimeGrid({
     const label = document.createElement("div");
     label.className = "cv-axis-label";
     label.style.top = `${(minute - startMinutes) * pxPerMinute}px`;
+    // The exclusive end of day (`minute >= 1440` for a `24:00` slot-max)
+    // has no representable `PlainTime`: reporting it through the property
+    // bag would be constrained to 23:00 (or wrap to 00:00), both wrong
+    // positions in this grid. The hook contract passes `time: null` there
+    // and leaves `minutes` as the authoritative coordinate; the fallback
+    // label still renders the legacy `24:00` edge.
     const content = slotLabelContent?.({
-      time: Temporal.PlainTime.from({
-        hour: Math.floor(minute / 60),
-        minute: Math.floor(minute % 60),
-      }),
+      time:
+        minute >= 1440
+          ? null
+          : Temporal.PlainTime.from({
+              hour: Math.floor(minute / 60),
+              minute: Math.floor(minute % 60),
+            }),
       minutes: minute,
       element: label,
     });
@@ -518,6 +547,17 @@ export function renderTimeGrid({
   /** @type {Map<HTMLElement, () => void>} */
   const gestureDisposers = new Map();
   /**
+   * Long-press watchers, keyed by their target node like `gestureDisposers`.
+   * Keying by node (not a flat set) means incremental removal can dispose
+   * one node's watcher with its gesture; a flat set would retain every
+   * replaced node — listeners and closures included — until the next
+   * structural render. `dispose()` still clears whatever remains (day
+   * bodies included).
+   *
+   * @type {Map<HTMLElement, () => void>}
+   */
+  const longPressDisposers = new Map();
+  /**
    * Nodes whose inline geometry belongs to an active resize preview. A model
    * refresh must not repaint them back to their stored height mid-gesture.
    *
@@ -608,19 +648,22 @@ export function renderTimeGrid({
       );
     });
 
-    watchLongPress(node, (press) => {
-      dispatchContextMenu(
-        node,
-        {
-          event,
-          date: column.date,
-          resourceId: column.resource?.id ?? null,
-          clientX: press.clientX,
-          clientY: press.clientY,
-        },
-        press,
-      );
-    });
+    longPressDisposers.set(
+      node,
+      watchLongPress(node, (press) => {
+        dispatchContextMenu(
+          node,
+          {
+            event,
+            date: column.date,
+            resourceId: column.resource?.id ?? null,
+            clientX: press.clientX,
+            clientY: press.clientY,
+          },
+          press,
+        );
+      }),
+    );
 
     /**
      * Focus navigation between events. Data-changing keys reuse the same
@@ -1358,30 +1401,33 @@ export function renderTimeGrid({
         );
       });
 
-      watchLongPress(
+      longPressDisposers.set(
         body,
-        (press) => {
-          selecting = null;
-          ghost?.remove();
-          ghost = null;
-          ghostChip = null;
-          const hit = columnHit(column, body, press.clientX, press.clientY);
-          if (!hit) return;
-          const snapped = snapMinutes(hit.minutes, snapStep, "floor");
-          dispatchContextMenu(
-            body,
-            {
-              event: null,
-              date: column.date,
-              time: zonedDateTimeAt(column.date, snapped, timeZone),
-              resourceId: column.resource?.id ?? null,
-              clientX: press.clientX,
-              clientY: press.clientY,
-            },
-            press,
-          );
-        },
-        (press) => press.target instanceof Element && press.target.closest(".cv-event") !== null,
+        watchLongPress(
+          body,
+          (press) => {
+            selecting = null;
+            ghost?.remove();
+            ghost = null;
+            ghostChip = null;
+            const hit = columnHit(column, body, press.clientX, press.clientY);
+            if (!hit) return;
+            const snapped = snapMinutes(hit.minutes, snapStep, "floor");
+            dispatchContextMenu(
+              body,
+              {
+                event: null,
+                date: column.date,
+                time: zonedDateTimeAt(column.date, snapped, timeZone),
+                resourceId: column.resource?.id ?? null,
+                clientX: press.clientX,
+                clientY: press.clientY,
+              },
+              press,
+            );
+          },
+          (press) => press.target instanceof Element && press.target.closest(".cv-event") !== null,
+        ),
       );
     }
 
@@ -1421,6 +1467,8 @@ export function renderTimeGrid({
   function removeTimedNode(node) {
     gestureDisposers.get(node)?.();
     gestureDisposers.delete(node);
+    longPressDisposers.get(node)?.();
+    longPressDisposers.delete(node);
     node.remove();
   }
 
@@ -1505,6 +1553,8 @@ export function renderTimeGrid({
   function dispose() {
     for (const disposeGesture of gestureDisposers.values()) disposeGesture();
     gestureDisposers.clear();
+    for (const disposeLongPress of longPressDisposers.values()) disposeLongPress();
+    longPressDisposers.clear();
     allDay.dispose?.();
   }
 
