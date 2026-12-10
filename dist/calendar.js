@@ -7144,8 +7144,18 @@
         throw new TypeError(`configure: timeZone "${zone}" is not a valid IANA time zone`);
       }
     }
-    if (present("locale") && typeof options.locale !== "string") {
-      throw new TypeError("configure: locale must be a BCP 47 string");
+    if (present("locale")) {
+      const locale = options.locale;
+      if (typeof locale !== "string") {
+        throw new TypeError("configure: locale must be a BCP 47 string");
+      }
+      if (locale.trim() !== "") {
+        try {
+          new Intl.DateTimeFormat(locale.trim());
+        } catch {
+          throw new TypeError(`configure: locale "${locale}" is not a valid BCP 47 language tag`);
+        }
+      }
     }
     if (present("labels") && (typeof options.labels !== "object" || Array.isArray(options.labels))) {
       throw new TypeError("configure: labels must be an object");

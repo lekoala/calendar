@@ -14,9 +14,19 @@ const TIMED = {
 
 test("configure rejects invalid values synchronously and keeps the running config", async ({ page }) => {
   await openDemo(page, "basic");
-  const outcome = await page.evaluate((timed) => {
+  const outcome = await page.evaluate(async (timed) => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.events = [{ id: "kept", title: "Kept", ...timed }];
+    const flush = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    /** Axis label positions are the observable readout of `pxPerMinute`. */
+    const tops = () =>
+      [...calendar.querySelectorAll(".cv-axis-label")].map(
+        (/** @type {HTMLElement} */ label) => label.style.top,
+      );
+    // Baseline: a *valid* configure applies a known geometry.
+    calendar.configure({ pxPerMinute: 2 });
+    await flush();
+    const before = tops();
     /** @type {string[]} */
     const errors = [];
     const attempt = (/** @type {() => void} */ run) => {
@@ -33,15 +43,26 @@ test("configure rejects invalid values synchronously and keeps the running confi
     attempt(() => calendar.configure({ monthEventLimit: -1 }));
     attempt(() => calendar.configure({ timeZone: "Not/AZone" }));
     attempt(() => calendar.configure({ eventContent: "not-a-function" }));
+    // Renders are rAF-queued: only after flushing does a config that was
+    // merged before throwing become visible. It must not be.
+    await flush();
+    const afterFailures = tops();
+    // And a valid configure still applies afterwards.
+    calendar.configure({ pxPerMinute: 1 });
+    await flush();
     return {
       errors,
       kept: calendar.events.map((/** @type {any} */ event) => event.id),
-      labels: calendar.querySelectorAll(".cv-axis-label").length,
+      before,
+      afterFailures,
+      afterValid: tops(),
     };
   }, TIMED);
   expect(outcome.errors).toEqual(Array(7).fill("TypeError"));
   expect(outcome.kept).toEqual(["kept"]);
-  expect(outcome.labels).toBeGreaterThan(0);
+  expect(outcome.before.length).toBeGreaterThan(1);
+  expect(outcome.afterFailures).toEqual(outcome.before);
+  expect(outcome.afterValid).not.toEqual(outcome.before);
 });
 
 test("collection setters are atomic and reject duplicate ids after normalization", async ({ page }) => {
@@ -170,6 +191,12 @@ test("configure rejects coerced values and fractional-minute durations", async (
     attempt("snapDuration:1.5min", () => calendar.configure({ snapDuration: { minutes: 1.5 } }));
     attempt("snapDuration:90s", () => calendar.configure({ snapDuration: { seconds: 90 } }));
     attempt("defaultDuration:0", () => calendar.configure({ defaultTimedEventDuration: { minutes: 0 } }));
+    // A malformed BCP 47 tag fails here, not as a RangeError mid-render.
+    // Blank stays valid: it means "no locale" (the runtime default).
+    attempt("locale:malformed", () => calendar.configure({ locale: "not_a_locale" }));
+    attempt("locale:underscore", () => calendar.configure({ locale: "en_US" }));
+    attempt("locale:blank", () => calendar.configure({ locale: "" }));
+    attempt("locale:fr-BE", () => calendar.configure({ locale: "fr-BE" }));
     attempt("snapDuration:15min", () => calendar.configure({ snapDuration: { minutes: 15 } }));
     attempt("dayCount:7", () => calendar.configure({ dayCount: 7 }));
     return errors;
@@ -185,6 +212,10 @@ test("configure rejects coerced values and fractional-minute durations", async (
     "snapDuration:1.5min:TypeError",
     "snapDuration:90s:TypeError",
     "defaultDuration:0:TypeError",
+    "locale:malformed:TypeError",
+    "locale:underscore:TypeError",
+    "locale:blank:accepted",
+    "locale:fr-BE:accepted",
     "snapDuration:15min:accepted",
     "dayCount:7:accepted",
   ]);

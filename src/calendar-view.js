@@ -195,8 +195,22 @@ function validateConfigOptions(options) {
       throw new TypeError(`configure: timeZone "${zone}" is not a valid IANA time zone`);
     }
   }
-  if (present("locale") && typeof options.locale !== "string") {
-    throw new TypeError("configure: locale must be a BCP 47 string");
+  if (present("locale")) {
+    const locale = options.locale;
+    if (typeof locale !== "string") {
+      throw new TypeError("configure: locale must be a BCP 47 string");
+    }
+    // Blank stays valid: it means "no locale" (the runtime default), which
+    // is what `resolveLocale` has always done with empty values. A
+    // non-blank malformed tag (`not_a_locale`, `en_US`) would otherwise
+    // pass here and throw a RangeError from `toLocaleString` mid-render.
+    if (locale.trim() !== "") {
+      try {
+        new Intl.DateTimeFormat(locale.trim());
+      } catch {
+        throw new TypeError(`configure: locale "${locale}" is not a valid BCP 47 language tag`);
+      }
+    }
   }
   if (present("labels") && (typeof options.labels !== "object" || Array.isArray(options.labels))) {
     throw new TypeError("configure: labels must be an object");

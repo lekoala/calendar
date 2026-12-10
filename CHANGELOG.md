@@ -7,33 +7,44 @@
 * The never-consumed `slot-duration` attribute (and its internal option) is
   removed. Grid hour lines were always fixed at 60-minute steps; use
   `slotLabelInterval` for label density and `snapDuration` for snapping.
+* `configure()` now throws a `TypeError` synchronously for values it
+  previously coerced, ignored, or deferred to render time: coerced types
+  (`pxPerMinute: true`, `dayCount: "7"`), fractional-minute durations,
+  invalid weekdays, invalid `timeZone` names, malformed `locale` tags, and
+  non-function hooks/sources. Consumers passing such values must fix them;
+  a rejected call leaves the running configuration untouched.
+* Duplicate ids are rejected: the `events`, `resources` and `backgrounds`
+  setters and `addEvent()` throw, and source payloads with duplicate ids
+  fire `calendar:loaderror` instead of replacing state. Replays of created
+  sync messages through `addEvent()` therefore throw on the duplicate —
+  route replays through `updateEvent()`, which still upserts by id.
+  (`resourceGroups` keeps its first-wins rule for duplicate group ids.)
+* Malformed items are rejected instead of silently reinterpreted:
+  non-array or non-string `classNames`, non-plain-object `extendedProps`
+  (`Map`, `Set`, class instances), and empty ids.
+* An event or background source resolving to `null`/`undefined` — like any
+  other non-array payload — is now a load error preserving current data,
+  instead of clearing the collection. Only an explicit
+  `calendar.events = null` assignment clears a collection.
+* `slotLabelContent` receives `time: null` at the exclusive `24:00` end of
+  day (`minutes >= 1440`) instead of a constrained `23:00` (the wrong
+  position in the grid). Hooks that read `time.hour` unguarded at the
+  closing label must handle `null` or use `minutes`, which stays
+  authoritative there.
+* Assigning `calendar.date` an unparseable value now throws synchronously
+  instead of producing an unhandled rejection from `gotoDate()`.
 
 ### Fixed
 
-* `slotLabelContent` receives `time: null` at the exclusive `24:00` end of
-  day (`minutes >= 1440`) instead of a constrained `23:00`, which was the
-  wrong position in the grid. `minutes` remains authoritative there.
-* `configure()` validates synchronously and rejects invalid numeric,
-  duration, weekday, time zone and hook options with a `TypeError` before
-  merging, instead of failing inside a later render. Values are type-checked
-  without coercion (`dayCount: "7"` is rejected), and durations must resolve
-  to a positive whole number of minutes.
-* Collection setters (`events`, `resources`, `backgrounds`) and
-  `addEvent()` are atomic and reject duplicate ids after normalization
-  (`resourceGroups` keeps its first-wins rule for duplicate group ids);
-  malformed items (non-array `classNames`, non-object `extendedProps`,
-  empty ids) throw instead of being silently reinterpreted.
-  A non-array source payload now fires `calendar:loaderror` and preserves
-  current data instead of clearing it.
-* Assigning `calendar.date` throws synchronously for unparseable values
-  instead of producing an unhandled rejection.
+* `configure()` validates before merging, so a rejected payload leaves the
+  running configuration (and pending source scope) untouched instead of
+  surfacing inside a later render. Collection setters normalize the whole
+  payload before replacing state, so a rejected replacement also keeps
+  pending optimistic-mutation undo tickets.
 * Long-press watchers are disposed with their node when incremental
   rendering replaces it (keyed by node, like gesture disposers), with the
   grid, and filtered by pointer id — a re-render never leaves a live timer
   firing on, or retaining, a detached node.
-* An event or background source resolving to `null`/`undefined` is a load
-  error preserving current data, like any other non-array payload; only an
-  explicit `calendar.events = null` assignment clears a collection.
 * Sticky header stacking falls back to the content rect when
   `borderBoxSize` is unavailable at the older end of the browser floor.
 * `getEventOverlaps` normalizes numeric `resourceIds` like stored ids, and
