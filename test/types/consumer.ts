@@ -9,6 +9,7 @@ import type {
   ResourceGroupContentInfo,
   ResourceHeaderContentInfo,
   SlotLabelContentInfo,
+  SourceQuery,
 } from "../../dist/types/index.js";
 import { CalendarViewElement, dates, defineCalendarView } from "../../dist/types/index.js";
 
@@ -50,15 +51,14 @@ element.configure({
   },
 });
 
-element.configure({
-  source: async ({ start, end, resourceIds, signal }): Promise<CalendarData> => {
-    void start;
-    void end;
-    void resourceIds;
-    void signal;
-    return { events: [], backgrounds: [], resources: [] };
-  },
-});
+const source = async ({ start, end, resourceIds, signal }: SourceQuery): Promise<CalendarData> => {
+  void start;
+  void end;
+  void resourceIds;
+  void signal;
+  return { events: [], backgrounds: [], resources: [] };
+};
+element.configure({ source });
 element.setData({ events: [], backgrounds: [], resources: [] });
 
 const hookView: CalendarView = "resourceThreeDays";
@@ -66,9 +66,8 @@ const hookSurface: EventSurface = "timeGrid";
 void hookView;
 void hookSurface;
 
-// Mixing source kinds is rejected at runtime; the object type itself remains a bag of optional keys.
-const mixedSources: CalendarConfig = { source: async () => ({}), eventSource: async () => [] };
-void mixedSources;
+// @ts-expect-error eventSource was removed; use `source`
+element.configure({ eventSource: async () => [] });
 
 // Misspelled option keys and unknown hook info properties are compile errors.
 // @ts-expect-error pxPerMinutez is not a CalendarConfig key

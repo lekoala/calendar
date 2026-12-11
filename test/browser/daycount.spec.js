@@ -105,9 +105,9 @@ test("sources receive the enveloping civil range, not anchor + dayCount", async 
     calendar.configure({
       dayCount: 5,
       hiddenDays: [7],
-      eventSource: (/** @type {{ start: object, end: object }} */ { start, end }) => {
+      source: (/** @type {{ start: object, end: object }} */ { start, end }) => {
         hooks.__seen.push({ start: start.toString(), end: end.toString() });
-        return Promise.resolve([]);
+        return Promise.resolve({ events: [] });
       },
     });
     calendar.refetchEvents();

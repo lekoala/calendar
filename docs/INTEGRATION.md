@@ -202,5 +202,5 @@ These are application UX policies, not hard core restrictions. The core never in
 
 ## Recipes and framework examples
 
-- [RECIPES.md](RECIPES.md): UTC instants, multiple feeds, RRULE/ICS occurrences, one shared endpoint for both sources, external toolbar, mini month.
+- [RECIPES.md](RECIPES.md): UTC instants, multiple feeds, RRULE/ICS occurrences, one shared endpoint for events, backgrounds and resources, external toolbar, mini month.
 - [FRAMEWORKS.md](FRAMEWORKS.md): React, Vue and Svelte lifecycle, properties and event cleanup.

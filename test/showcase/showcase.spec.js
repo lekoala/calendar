@@ -108,7 +108,7 @@ test("a failing source is reported without clearing the grid", async ({ page }) 
   await closePanel(page);
   await page.click("#tools-toggle");
   await page.click('#source-menu [data-source="failing"]');
-  await expect(page.locator("#toast")).toContainText("The event source failed");
+  await expect(page.locator("#toast")).toContainText("The data source failed");
   await expect(page.locator(".cv-event").first()).toBeVisible();
 });
 test("month +n more opens the day it belongs to", async ({ page }) => {

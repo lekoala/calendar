@@ -121,7 +121,7 @@ for (const change of ["resources", "range", "attribute", "timeZone"]) {
       calendar.events = [{ ...entry, id: "current" }];
       calendar.backgrounds = [{ ...entry, id: "current-background" }];
       calendar.resources = [{ id: "a" }];
-      /** @type {import("../../src/calendar-view.js").EventSourceQuery | undefined} */
+      /** @type {import("../../src/calendar-view.js").SourceQuery | undefined} */
       let query;
       let calls = 0;
       /** @type {(entries: unknown[]) => void} */
@@ -129,16 +129,18 @@ for (const change of ["resources", "range", "attribute", "timeZone"]) {
         throw new Error("Source not started");
       };
       /** @type {Promise<unknown[]>} */
-      const pending = new Promise((done) => {
+      const pendingEvents = new Promise((done) => {
         resolve = done;
       });
       calendar.configure({
-        eventSource: (scope) => {
+        source: (scope) => {
           calls += 1;
           query = scope;
-          return pending;
+          return pendingEvents.then((events) => ({
+            events: /** @type {import("../../src/core/model.js").EventInput[]} */ (events),
+            backgrounds: [{ ...entry, id: "stale-background" }],
+          }));
         },
-        backgroundSource: async () => [{ ...entry, id: "stale-background" }],
       });
       const load = calendar.refetchEvents();
       calendar.resources = [{ id: "a", title: "Renamed" }];
@@ -171,61 +173,54 @@ for (const change of ["resources", "range", "attribute", "timeZone"]) {
   });
 }
 
-for (const source of ["eventSource", "backgroundSource"]) {
-  for (const replacement of [false, true]) {
-    test(`${source} invalidates pending work on ${replacement ? "replacement" : "removal"}`, async ({
-      page,
-    }) => {
-      await openDemo(page, "basic");
-      const result = await page.evaluate(
-        async ({ source, replacement }) => {
-          const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
-          /** @type {(value: any[]) => void} */
-          let resolve = () => {
-            throw new Error("Source not started");
-          };
-          let signal = new AbortController().signal;
-          /** @type {boolean[]} */
-          const loading = [];
-          calendar.addEventListener("calendar:loading", (/** @type {any} */ event) =>
-            loading.push(event.detail.loading),
-          );
-          calendar.configure({
-            [source]: (/** @type {any} */ query) => {
-              signal = query.signal;
-              return new Promise((done) => {
-                resolve = done;
-              });
-            },
-          });
-          const pending = calendar.refetchEvents();
-          calendar.configure({ [source]: replacement ? async () => [] : undefined });
-          const aborted = signal.aborted;
-          const busy = calendar.hasAttribute("aria-busy");
-          calendar.events = [{ id: "fresh", allDay: true, start: "2026-09-03", end: "2026-09-04" }];
-          calendar.backgrounds = [];
-          if (!replacement) await calendar.refetchEvents();
-          resolve([{ id: "stale", allDay: true, start: "2026-09-03", end: "2026-09-04" }]);
-          await pending;
-          return {
-            aborted,
-            busy,
-            loading,
-            events: calendar.events.map((/** @type {any} */ event) => event.id),
-            backgrounds: calendar.backgrounds.length,
-          };
-        },
-        { source, replacement },
+for (const replacement of [false, true]) {
+  test(`source invalidates pending work on ${replacement ? "replacement" : "removal"}`, async ({ page }) => {
+    await openDemo(page, "basic");
+    const result = await page.evaluate(async (replacement) => {
+      const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+      /** @type {(value: any) => void} */
+      let resolve = () => {
+        throw new Error("Source not started");
+      };
+      let signal = new AbortController().signal;
+      /** @type {boolean[]} */
+      const loading = [];
+      calendar.addEventListener("calendar:loading", (/** @type {any} */ event) =>
+        loading.push(event.detail.loading),
       );
-      expect(result).toEqual({
-        aborted: true,
-        busy: false,
-        loading: [true, false],
-        events: ["fresh"],
-        backgrounds: 0,
+      calendar.configure({
+        source: (/** @type {any} */ query) => {
+          signal = query.signal;
+          return new Promise((done) => {
+            resolve = done;
+          });
+        },
       });
+      const pending = calendar.refetchEvents();
+      calendar.configure({ source: replacement ? async () => ({ events: [] }) : undefined });
+      const aborted = signal.aborted;
+      const busy = calendar.hasAttribute("aria-busy");
+      calendar.events = [{ id: "fresh", allDay: true, start: "2026-09-03", end: "2026-09-04" }];
+      calendar.backgrounds = [];
+      if (!replacement) await calendar.refetchEvents();
+      resolve({ events: [{ id: "stale", allDay: true, start: "2026-09-03", end: "2026-09-04" }] });
+      await pending;
+      return {
+        aborted,
+        busy,
+        loading,
+        events: calendar.events.map((/** @type {any} */ event) => event.id),
+        backgrounds: calendar.backgrounds.length,
+      };
+    }, replacement);
+    expect(result).toEqual({
+      aborted: true,
+      busy: false,
+      loading: [true, false],
+      events: ["fresh"],
+      backgrounds: 0,
     });
-  }
+  });
 }
 
 for (const equal of [false, true]) {

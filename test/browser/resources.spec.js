@@ -234,29 +234,33 @@ test("late source response never overwrites newer resource state", async ({ page
     hooks.__seen = [];
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
-      eventSource: (/** @type {{ resourceIds: string[] }} */ { resourceIds }) => {
+      source: (/** @type {{ resourceIds: string[] }} */ { resourceIds }) => {
         if (resourceIds.includes("room-c")) {
-          return Promise.resolve([
-            {
-              id: "fast",
-              resourceId: "room-c",
-              title: "Fast",
-              start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-              end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-            },
-          ]);
-        }
-        return new Promise((resolve) => {
-          hooks.__releaseSlow = () =>
-            resolve([
+          return Promise.resolve({
+            events: [
               {
-                id: "slow",
-                resourceId: "room-a",
-                title: "Slow",
+                id: "fast",
+                resourceId: "room-c",
+                title: "Fast",
                 start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
                 end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
               },
-            ]);
+            ],
+          });
+        }
+        return new Promise((resolve) => {
+          hooks.__releaseSlow = () =>
+            resolve({
+              events: [
+                {
+                  id: "slow",
+                  resourceId: "room-a",
+                  title: "Slow",
+                  start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+                  end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+                },
+              ],
+            });
         });
       },
     });

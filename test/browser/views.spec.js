@@ -224,9 +224,9 @@ test("month sources receive the week-aligned range", async ({ page }) => {
     const hooks = /** @type {any} */ (window);
     hooks.__range = null;
     /** @type {any} */ (document.querySelector("calendar-view")).configure({
-      eventSource: (/** @type {{ start: object, end: object }} */ { start, end }) => {
+      source: (/** @type {{ start: object, end: object }} */ { start, end }) => {
         hooks.__range = { start: String(start), end: String(end) };
-        return Promise.resolve([]);
+        return Promise.resolve({ events: [] });
       },
     });
   });
@@ -506,7 +506,7 @@ test("month comparator controls visible chips, Tab order and more payload withou
     const events = calendar.events;
     calendar.configure({
       monthEventOrder: (/** @type {any} */ a, /** @type {any} */ b) => b.id.localeCompare(a.id),
-      eventSource: async () => events,
+      source: async () => ({ events }),
     });
     await calendar.refetchEvents();
   });

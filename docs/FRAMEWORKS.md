@@ -30,7 +30,7 @@ or for registering a custom tag name.
   load it.
 - **Configuration is merged.** Omitting `source` keeps the installed
   source; pass `source: undefined` to remove it. The examples reload when the
-  combined source identity changes; call `refetchEvents()` explicitly when
+  source identity changes; call `refetchEvents()` explicitly when
   application-owned query parameters change without replacing that function.
 - **Listen to DOM events.** Use `addEventListener("calendar:select", ...)`
   and remove it on unmount. The events bubble and are composed.

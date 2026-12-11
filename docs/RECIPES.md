@@ -68,8 +68,8 @@ Contract points:
 
 ## 2. Several feeds in one source
 
-The core has one combined `source`. Compose multiple feeds in the callback;
-do not mirror a source registry.
+The core has one `source`. Compose multiple feeds in the callback; do not
+mirror a source registry.
 
 ```js
 const feeds = [
@@ -163,7 +163,7 @@ Contract points:
 ## 4. One endpoint for events, backgrounds and resources
 
 Some backends return a coherent schedule in one response. Return that
-snapshot directly from the combined source; no request-sharing side channel
+snapshot directly from the source; no request-sharing side channel
 is needed.
 
 ```js
@@ -203,7 +203,7 @@ Contract points:
 ## 5. Filter resources
 
 Resource filtering is application state, not a third resource source. Capture
-the selected/filter criteria in the combined-source closure and decide whether
+the selected/filter criteria in the source closure and decide whether
 filtering happens on the server or locally.
 
 Server-side filtering:

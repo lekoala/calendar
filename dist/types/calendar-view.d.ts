@@ -1,5 +1,5 @@
 import { Temporal } from "temporal-polyfill";
-export type EventSourceQuery = {
+export type SourceQuery = {
     start: Temporal.PlainDate;
     end: Temporal.PlainDate;
     /**
@@ -14,11 +14,9 @@ export type CalendarData = {
     backgrounds?: import("./core/model.js").BackgroundInput[];
     resources?: import("./core/model.js").ResourceInput[];
 };
-export type SourceScope = Pick<EventSourceQuery, "start" | "end" | "resourceIds"> & {
+export type SourceScope = Pick<SourceQuery, "start" | "end" | "resourceIds"> & {
     timeZone: string;
     source: CalendarConfig["source"];
-    eventSource: CalendarConfig["eventSource"];
-    backgroundSource: CalendarConfig["backgroundSource"];
 };
 export type CalendarConfig = {
     timeZone?: string;
@@ -71,17 +69,9 @@ export type CalendarConfig = {
      */
     listBackgrounds?: boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean);
     /**
-     * combined range-scoped data source; mutually exclusive with `eventSource`/`backgroundSource`
+     * range-scoped data source
      */
-    source?: (query: EventSourceQuery) => Promise<CalendarData>;
-    /**
-     * legacy event-only source, kept for compatibility
-     */
-    eventSource?: (query: EventSourceQuery) => Promise<unknown[]>;
-    /**
-     * legacy background-only source, kept for compatibility
-     */
-    backgroundSource?: (query: EventSourceQuery) => Promise<unknown[]>;
+    source?: (query: SourceQuery) => Promise<CalendarData>;
     eventContent?: import("./render/dom.js").EventContent;
     dayHeaderContent?: import("./render/dom.js").DayHeaderContent;
     resourceHeaderContent?: import("./render/dom.js").ResourceHeaderContent;
@@ -369,7 +359,7 @@ export declare class CalendarViewElement extends HTMLElement {
     /**
      * In-range reveal: scrolls to an event that belongs to the current
      * rendered state, optionally highlights it and moves focus to it. Never
-     * navigates and never reloads sources — out-of-range anchors are the
+     * navigates and never reloads the source — out-of-range anchors are the
      * `reveal()` job.
      *
      * `true` means the event exists in canonical state, its date belongs to
@@ -391,7 +381,7 @@ export declare class CalendarViewElement extends HTMLElement {
     /**
      * Out-of-range reveal for external anchors such as search results: the
      * anchor knows where the event lives, so the calendar navigates there
-     * (`gotoDate`, awaited as a single load), waits for sources, then reveals
+     * (`gotoDate`, awaited as a single load), waits for the source, then reveals
      * through the same node path as `revealEvent()`. No data waiter and no
      * scanning of unseen periods. It shares `revealEvent()`'s boolean
      * contract once navigation and loading settled: `true` means the

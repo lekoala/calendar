@@ -507,7 +507,7 @@ function wallMinutes(startIso, endIso) {
 
 /**
  * An abort-aware delay. Both async seams in this shell - the calendar's
- * event source and the search palette's `load` - are handed an
+ * data source and the search palette's `load` - are handed an
  * `AbortSignal`, and both have to reject rather than resolve late.
  *
  * @param {number} ms

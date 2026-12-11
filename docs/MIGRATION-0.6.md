@@ -2,13 +2,14 @@
 
 0.6 tightens the public contract around one data publication path, immutable
 canonical objects and documented integration seams. Most consumers can adopt
-it incrementally; two removals/compile-time changes need attention.
+it incrementally; the removed legacy source options and `batch()`, plus the
+read-only compile-time change, need attention.
 
-## 1. Prefer one combined source
+## 1. Move every data load to `source`
 
-New integrations should use `source` instead of splitting one coherent
-response across `eventSource`, `backgroundSource` and a resource side
-channel:
+`eventSource` and `backgroundSource` are removed. Use `source` for one
+coherent response instead of splitting it across separate callbacks and a
+resource side channel:
 
 ```js
 calendar.configure({
@@ -38,14 +39,33 @@ and stable (typically when the source returns only events/backgrounds), or
 use separate application-owned criteria when the source dynamically discovers
 resources.
 
-The legacy `eventSource`/`backgroundSource` pair remains supported for truly
-separate endpoints, but cannot be combined with `source`. Because
-`configure()` merges options, replacing existing legacy sources requires
-clearing them explicitly:
+A former event-only callback usually moves mechanically:
 
 ```js
-calendar.configure({ source, eventSource: undefined, backgroundSource: undefined });
+calendar.configure({
+  source: async (query) => ({ events: await fetchEvents(query) }),
+});
 ```
+
+Truly separate endpoints are composed inside the same callback. Omit a
+collection when the endpoint does not own it, so direct application mutations
+of that collection still survive the refetch:
+
+```js
+calendar.configure({
+  source: async (query) => {
+    const [events, backgrounds] = await Promise.all([
+      fetchEvents(query),
+      fetchBackgrounds(query),
+    ]);
+    return { events, backgrounds };
+  },
+});
+```
+
+Passing `eventSource` or `backgroundSource` to `configure()` now throws
+instead of being ignored; remove those keys rather than clearing them. The
+query type is named `SourceQuery` (previously `EventSourceQuery`).
 
 For direct snapshots, `setData({ events, backgrounds, resources })` uses the
 same atomic publication path synchronously.

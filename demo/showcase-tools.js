@@ -9,7 +9,7 @@ const sources = {
   slow: async ({ signal }) => {
     await sleep(600, signal);
     record("slow source resolved (stale responses are dropped by the core)");
-    return visibleStore();
+    return { events: visibleStore() };
   },
   failing: async () => {
     await sleep(250);
@@ -62,9 +62,8 @@ const SKINS = [
 // --- Search: a command palette over the loaded bookings ------------------
 // `<combo-box>` enhances a real `input list`, which keeps owning the text;
 // the shell only supplies the results and decides what a selection means.
-// Its `load(query, { signal })` is deliberately the same shape as the
-// calendar's own `eventSource`, so both async seams read alike and a
-// superseded keystroke aborts its request.
+// Its `load(query, { signal })` deliberately mirrors the calendar source's
+// abort-aware async seam, so a superseded keystroke aborts its request.
 const searchDialog = document.getElementById("search-dialog");
 
 const searchCombo = document.getElementById("search-combo");
@@ -322,8 +321,8 @@ function toolsInit() {
       for (const item of toolsMenu.querySelectorAll("[data-source]")) {
         item.setAttribute("aria-checked", String(item === button));
       }
-      calendar.configure({ eventSource: sources[mode] });
-    record(`event source → ${mode}`);
+      calendar.configure({ source: sources[mode] });
+      record(`data source → ${mode}`);
       if (mode === "local") calendar.events = visibleStore();
       else void calendar.refetchEvents();
     });

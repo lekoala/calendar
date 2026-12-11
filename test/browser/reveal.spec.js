@@ -155,16 +155,18 @@ test("gotoDate is awaitable and fires a single load", async ({ page }) => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     let calls = 0;
     calendar.configure({
-      eventSource: async () => {
+      source: async () => {
         calls += 1;
-        return [
-          {
-            id: "loaded",
-            title: "Loaded",
-            start: "2026-09-10T10:00:00+02:00[Europe/Brussels]",
-            end: "2026-09-10T10:30:00+02:00[Europe/Brussels]",
-          },
-        ];
+        return {
+          events: [
+            {
+              id: "loaded",
+              title: "Loaded",
+              start: "2026-09-10T10:00:00+02:00[Europe/Brussels]",
+              end: "2026-09-10T10:30:00+02:00[Europe/Brussels]",
+            },
+          ],
+        };
       },
     });
     await calendar.gotoDate("2026-09-10");
@@ -183,17 +185,19 @@ test("reveal navigates, loads once, then highlights the event", async ({ page })
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     let calls = 0;
     calendar.configure({
-      eventSource: async () => {
+      source: async () => {
         calls += 1;
         await new Promise((resolve) => setTimeout(resolve, 150));
-        return [
-          {
-            id: "far",
-            title: "Far away",
-            start: "2026-09-20T10:00:00+02:00[Europe/Brussels]",
-            end: "2026-09-20T10:30:00+02:00[Europe/Brussels]",
-          },
-        ];
+        return {
+          events: [
+            {
+              id: "far",
+              title: "Far away",
+              start: "2026-09-20T10:00:00+02:00[Europe/Brussels]",
+              end: "2026-09-20T10:30:00+02:00[Europe/Brussels]",
+            },
+          ],
+        };
       },
     });
     const revealed = await calendar.reveal({ eventId: "far", date: "2026-09-20" });
@@ -219,8 +223,8 @@ test("reveal resolves false when navigation supersedes a source that ignores abo
       document.querySelector("calendar-view")
     );
     calendar.configure({
-      eventSource: ({ start }) =>
-        start.toString() === "2026-09-20" ? new Promise(() => {}) : Promise.resolve([]),
+      source: ({ start }) =>
+        start.toString() === "2026-09-20" ? new Promise(() => {}) : Promise.resolve({ events: [] }),
     });
     const pending = calendar.reveal({ eventId: "far", date: "2026-09-20" });
     await calendar.gotoDate("2026-09-10");
@@ -252,7 +256,7 @@ test("navigation settles on disconnect before a canceled source rejects", async 
     window.addEventListener("unhandledrejection", (event) => errors.push(event.reason));
     calendar.addEventListener("calendar:loaderror", (event) => errors.push(event.type));
     calendar.configure({
-      eventSource: (query) => {
+      source: (query) => {
         signal = query.signal;
         return new Promise((_, reject) => {
           rejectSource = reject;
@@ -280,7 +284,7 @@ test("reveal resolves false when a render listener changes the requested date", 
       document.querySelector("calendar-view")
     );
     calendar.configure({
-      eventSource: async () => [{ id: "far", allDay: true, start: "2026-09-20", end: "2026-09-21" }],
+      source: async () => ({ events: [{ id: "far", allDay: true, start: "2026-09-20", end: "2026-09-21" }] }),
     });
     calendar.addEventListener(
       "calendar:render",

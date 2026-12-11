@@ -39,7 +39,7 @@ import { observeStickyHeaders } from "./render/sticky-headers.js";
 import { renderTimeGrid } from "./render/time-grid.js";
 
 /**
- * @typedef {object} EventSourceQuery
+ * @typedef {object} SourceQuery
  * @property {Temporal.PlainDate} start
  * @property {Temporal.PlainDate} end
  * @property {string[]} resourceIds rendered resource ids at request start; application-owned selection/filter criteria stay in the source closure
@@ -59,11 +59,9 @@ import { renderTimeGrid } from "./render/time-grid.js";
  */
 
 /**
- * @typedef {Pick<EventSourceQuery, "start" | "end" | "resourceIds"> & {
+ * @typedef {Pick<SourceQuery, "start" | "end" | "resourceIds"> & {
  *   timeZone: string,
  *   source: CalendarConfig["source"],
- *   eventSource: CalendarConfig["eventSource"],
- *   backgroundSource: CalendarConfig["backgroundSource"],
  * }} SourceScope
  */
 
@@ -74,8 +72,6 @@ import { renderTimeGrid } from "./render/time-grid.js";
 function sameSourceScope(a, b) {
   return (
     a.source === b.source &&
-    a.eventSource === b.eventSource &&
-    a.backgroundSource === b.backgroundSource &&
     a.timeZone === b.timeZone &&
     a.start.equals(b.start) &&
     a.end.equals(b.end) &&
@@ -146,6 +142,12 @@ function requireDuration(name, value) {
  * @returns {void}
  */
 function validateConfigOptions(options) {
+  const entries = /** @type {Record<string, unknown>} */ (options);
+  for (const name of ["eventSource", "backgroundSource"]) {
+    if (entries[name] != null) {
+      throw new TypeError(`configure: ${name} was removed; use source`);
+    }
+  }
   const present = (/** @type {string} */ name) =>
     name in options && options[/** @type {keyof CalendarConfig} */ (name)] != null;
   if (present("pxPerMinute")) requirePositiveNumber("pxPerMinute", options.pxPerMinute);
@@ -229,8 +231,6 @@ function validateConfigOptions(options) {
   }
   const callables = [
     "source",
-    "eventSource",
-    "backgroundSource",
     "eventContent",
     "dayHeaderContent",
     "resourceHeaderContent",
@@ -265,9 +265,7 @@ function validateConfigOptions(options) {
  * @property {boolean} [editable]
  * @property {boolean} [allDaySlot] show the all-day lane in time grids when it has content (default true)
  * @property {boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean)} [listBackgrounds] render backgrounds as inert rows in the list view: `true` for all, a predicate to choose (default false)
- * @property {(query: EventSourceQuery) => Promise<CalendarData>} [source] combined range-scoped data source; mutually exclusive with `eventSource`/`backgroundSource`
- * @property {(query: EventSourceQuery) => Promise<unknown[]>} [eventSource] legacy event-only source, kept for compatibility
- * @property {(query: EventSourceQuery) => Promise<unknown[]>} [backgroundSource] legacy background-only source, kept for compatibility
+ * @property {(query: SourceQuery) => Promise<CalendarData>} [source] range-scoped data source
  * @property {import("./render/dom.js").EventContent} [eventContent]
  * @property {import("./render/dom.js").DayHeaderContent} [dayHeaderContent]
  * @property {import("./render/dom.js").ResourceHeaderContent} [resourceHeaderContent]
@@ -572,12 +570,6 @@ export class CalendarViewElement extends HTMLElement {
     // configuration (and its pending source scope) completely untouched.
     validateConfigOptions(options);
     const nextConfig = { ...this.#config, ...options };
-    if (
-      nextConfig.source != null &&
-      (nextConfig.eventSource != null || nextConfig.backgroundSource != null)
-    ) {
-      throw new TypeError("configure: source cannot be combined with eventSource or backgroundSource");
-    }
     const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
     this.#config = nextConfig;
     if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
@@ -876,7 +868,7 @@ export class CalendarViewElement extends HTMLElement {
   /**
    * In-range reveal: scrolls to an event that belongs to the current
    * rendered state, optionally highlights it and moves focus to it. Never
-   * navigates and never reloads sources — out-of-range anchors are the
+   * navigates and never reloads the source — out-of-range anchors are the
    * `reveal()` job.
    *
    * `true` means the event exists in canonical state, its date belongs to
@@ -910,7 +902,7 @@ export class CalendarViewElement extends HTMLElement {
   /**
    * Out-of-range reveal for external anchors such as search results: the
    * anchor knows where the event lives, so the calendar navigates there
-   * (`gotoDate`, awaited as a single load), waits for sources, then reveals
+   * (`gotoDate`, awaited as a single load), waits for the source, then reveals
    * through the same node path as `revealEvent()`. No data waiter and no
    * scanning of unseen periods. It shares `revealEvent()`'s boolean
    * contract once navigation and loading settled: `true` means the
@@ -1583,12 +1575,10 @@ export class CalendarViewElement extends HTMLElement {
   #sourceScope() {
     return {
       ...this.getVisibleRange(),
-      // Solo views can have selected resources too. An empty list means no filter.
+      // Solo views can have rendered resources too. An empty list means no filter.
       resourceIds: this.#resources.map((resource) => resource.id),
       timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
       source: this.#config.source,
-      eventSource: this.#config.eventSource,
-      backgroundSource: this.#config.backgroundSource,
     };
   }
 
@@ -1607,8 +1597,8 @@ export class CalendarViewElement extends HTMLElement {
   }
 
   async refetchEvents() {
-    const { source, eventSource, backgroundSource } = this.#config;
-    if (!source && !eventSource && !backgroundSource) {
+    const { source } = this.#config;
+    if (!source) {
       this.#cancelSourceRequest();
       return;
     }
@@ -1636,14 +1626,8 @@ export class CalendarViewElement extends HTMLElement {
       cancel = () => resolve(canceledToken);
     });
     controller.signal.addEventListener("abort", cancel, { once: true });
-    /** @param {CalendarConfig["eventSource"]} sourceFn */
-    const loadLegacy = async (sourceFn) => sourceFn?.(context) ?? null;
-
     try {
-      const result = await Promise.race([
-        canceled,
-        source ? source(context) : Promise.all([loadLegacy(eventSource), loadLegacy(backgroundSource)]),
-      ]);
+      const result = await Promise.race([canceled, source(context)]);
       if (
         result === canceledToken ||
         this.#sourceRequest !== request ||
@@ -1655,21 +1639,10 @@ export class CalendarViewElement extends HTMLElement {
       // Normalize every collection before touching state: a malformed payload
       // leaves the previous events, backgrounds and resources intact, so a
       // rejected refetch never publishes a half-updated calendar. Publishing
-      // resources returned by the combined source does not invalidate the very
+      // resources returned by the source does not invalidate the very
       // request that produced them; application-owned selection criteria belong
       // in the callback closure and trigger an explicit refetch when they change.
-      if (source) {
-        this.#publishData(/** @type {CalendarData} */ (result), { invalidateResources: false });
-      } else {
-        const [events, backgrounds] = /** @type {[unknown, unknown]} */ (result);
-        /** @type {CalendarData} */
-        const data = {};
-        if (eventSource) data.events = /** @type {import("./core/model.js").EventInput[]} */ (events);
-        if (backgroundSource) {
-          data.backgrounds = /** @type {import("./core/model.js").BackgroundInput[]} */ (backgrounds);
-        }
-        this.#publishData(data);
-      }
+      this.#publishData(/** @type {CalendarData} */ (result), { invalidateResources: false });
     } catch (error) {
       if (this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope())) return;
       emitCalendarEvent(this, "calendar:loaderror", { error });

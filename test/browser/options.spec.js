@@ -38,7 +38,7 @@ test("an async source brackets itself with calendar:loading", async ({ page }) =
   await recordLoading(page);
   await page.evaluate(() => {
     /** @type {any} */ (document.querySelector("calendar-view")).configure({
-      eventSource: () => new Promise((resolve) => window.setTimeout(() => resolve([]), 150)),
+      source: () => new Promise((resolve) => window.setTimeout(() => resolve({ events: [] }), 150)),
     });
   });
   await page.evaluate(() => /** @type {any} */ (document.querySelector("calendar-view")).refetchEvents());
@@ -53,7 +53,7 @@ test("a superseded request never reports itself as settled", async ({ page }) =>
   await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
-      eventSource: () => new Promise((resolve) => window.setTimeout(() => resolve([]), 120)),
+      source: () => new Promise((resolve) => window.setTimeout(() => resolve({ events: [] }), 120)),
     });
     // Two overlapping fetches: the first is aborted, so only the second one
     // is allowed to flip the busy state back off.
@@ -265,9 +265,9 @@ test("a source asked for a month still receives whole weeks when days are hidden
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
       hiddenDays: [7],
-      eventSource: (/** @type {any} */ query) => {
+      source: (/** @type {any} */ query) => {
         hooks.__range = { start: query.start.toString(), end: query.end.toString() };
-        return Promise.resolve([]);
+        return Promise.resolve({ events: [] });
       },
     });
     calendar.setView("month");
@@ -318,17 +318,19 @@ test("a background refetch keeps the events added while it was in flight", async
   const outcome = await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
-      backgroundSource: () =>
+      source: () =>
         new Promise((resolve) =>
           window.setTimeout(
             () =>
-              resolve([
-                {
-                  id: "bg-late",
-                  start: "2026-09-04T08:00:00+02:00[Europe/Brussels]",
-                  end: "2026-09-04T09:00:00+02:00[Europe/Brussels]",
-                },
-              ]),
+              resolve({
+                backgrounds: [
+                  {
+                    id: "bg-late",
+                    start: "2026-09-04T08:00:00+02:00[Europe/Brussels]",
+                    end: "2026-09-04T09:00:00+02:00[Europe/Brussels]",
+                  },
+                ],
+              }),
             120,
           ),
         ),
@@ -356,18 +358,20 @@ test("an event refetch keeps the backgrounds set while it was in flight", async 
   const outcome = await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
-      eventSource: () =>
+      source: () =>
         new Promise((resolve) =>
           window.setTimeout(
             () =>
-              resolve([
-                {
-                  id: "from-source",
-                  title: "From source",
-                  start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-                  end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-                },
-              ]),
+              resolve({
+                events: [
+                  {
+                    id: "from-source",
+                    title: "From source",
+                    start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+                    end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+                  },
+                ],
+              }),
             120,
           ),
         ),
@@ -462,7 +466,7 @@ test("navigation and source errors bubble through a shadow host", async ({ page 
     calendar.setView("day");
     await calendar.gotoDate("2026-09-03");
     calendar.configure({
-      eventSource: async () => {
+      source: async () => {
         throw new Error("Source failed");
       },
     });
@@ -517,17 +521,19 @@ test("a refetch that fails to normalize backgrounds keeps the previous state", a
       errors += 1;
     });
     calendar.configure({
-      eventSource: async () => [
-        {
-          id: "new",
-          title: "New",
-          start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-          end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-        },
-      ],
       // The invalid boundary makes `normalizeBackground` throw after the
       // events were normalized, so nothing must be committed.
-      backgroundSource: async () => [{ id: "bad", start: "nope", end: "also-nope" }],
+      source: async () => ({
+        events: [
+          {
+            id: "new",
+            title: "New",
+            start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+            end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+          },
+        ],
+        backgrounds: [{ id: "bad", start: "nope", end: "also-nope" }],
+      }),
     });
     await calendar.refetchEvents();
     return { before, events: calendar.events.map((/** @type {any} */ event) => event.id), errors };
@@ -543,19 +549,21 @@ test("moving the element during a load restarts the aborted request", async ({ p
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     let calls = 0;
     calendar.configure({
-      eventSource: () => {
+      source: () => {
         calls += 1;
         return new Promise((resolve) =>
           window.setTimeout(
             () =>
-              resolve([
-                {
-                  id: "from-source",
-                  title: "From source",
-                  start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-                  end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-                },
-              ]),
+              resolve({
+                events: [
+                  {
+                    id: "from-source",
+                    title: "From source",
+                    start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+                    end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+                  },
+                ],
+              }),
             120,
           ),
         );
@@ -588,19 +596,21 @@ test("repeated reconnects during a load keep reloading until it settles", async 
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     let calls = 0;
     calendar.configure({
-      eventSource: () => {
+      source: () => {
         calls += 1;
         return new Promise((resolve) =>
           window.setTimeout(
             () =>
-              resolve([
-                {
-                  id: "from-source",
-                  title: "From source",
-                  start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-                  end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-                },
-              ]),
+              resolve({
+                events: [
+                  {
+                    id: "from-source",
+                    title: "From source",
+                    start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+                    end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+                  },
+                ],
+              }),
             100,
           ),
         );

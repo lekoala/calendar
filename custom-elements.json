@@ -144,7 +144,7 @@
             {
               "kind": "method",
               "name": "reveal",
-              "description": "Out-of-range reveal for external anchors such as search results: the anchor knows where the event lives, so the calendar navigates there (`gotoDate`, awaited as a single load), waits for sources, then reveals through the same node path as `revealEvent()`."
+              "description": "Out-of-range reveal for external anchors such as search results: the anchor knows where the event lives, so the calendar navigates there (`gotoDate`, awaited as a single load), waits for the source, then reveals through the same node path as `revealEvent()`."
             },
             {
               "kind": "method",

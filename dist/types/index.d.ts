@@ -3,6 +3,7 @@ import { DEFAULT_LABELS, formatLabel, resolveLabels } from "./core/labels.js";
 import { queryOverlaps, rangesOverlap } from "./core/overlaps.js";
 export type CalendarConfig = import("./calendar-view.js").CalendarConfig;
 export type CalendarData = import("./calendar-view.js").CalendarData;
+export type SourceQuery = import("./calendar-view.js").SourceQuery;
 export type ExternalDropMeta = import("./calendar-view.js").ExternalDropMeta;
 export type InteractionPolicyInput = import("./calendar-view.js").InteractionPolicyInput;
 export type InteractionPolicyTarget = import("./calendar-view.js").InteractionPolicyTarget;
@@ -24,6 +25,7 @@ export type BackgroundContentInfo = import("./render/dom.js").BackgroundContentI
  *
  * @typedef {import("./calendar-view.js").CalendarConfig} CalendarConfig
  * @typedef {import("./calendar-view.js").CalendarData} CalendarData
+ * @typedef {import("./calendar-view.js").SourceQuery} SourceQuery
  * @typedef {import("./calendar-view.js").ExternalDropMeta} ExternalDropMeta
  * @typedef {import("./calendar-view.js").InteractionPolicyInput} InteractionPolicyInput
  * @typedef {import("./calendar-view.js").InteractionPolicyTarget} InteractionPolicyTarget

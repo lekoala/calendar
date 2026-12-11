@@ -225,7 +225,7 @@
       <ul class="menu" role="group" id="tools-pinned-list"></ul>
     </section>
     <section>
-      <h3 class="menu-label"><i class="ti ti-database" aria-hidden="true"></i> Event source</h3>
+      <h3 class="menu-label"><i class="ti ti-database" aria-hidden="true"></i> Data source</h3>
       <ul class="menu" role="group" id="source-menu">
         <li>
           <button type="button" class="menu-item" role="menuitemradio" aria-checked="true" data-source="local">
@@ -464,7 +464,7 @@
         <i class="ti ti-bulb" aria-hidden="true"></i>
         <span>
           Suggestions come from an async <code>load(query, { signal })</code> — the same
-          shape the calendar's own <code>eventSource</code> takes, so a superseded
+          abort-aware style as the calendar's data source, so a superseded
           keystroke aborts its request. Picking one navigates to that day and focuses
           the booking.
         </span>

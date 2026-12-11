@@ -14,9 +14,9 @@ async ({ start, end, resourceIds, signal }) => ({
 
 `resourceIds` reflects the resources rendered when the request starts, even in a solo grid (`["resource-a"]`). `[]` means no resource filter. Showing an empty grid when nothing is selected is an application policy. When the response itself returns `resources`, do not forward those derived ids blindly as the next discovery filter; use application-owned selection/filter criteria instead.
 
-The combined `source` publishes its present collections atomically. Legacy
-`eventSource`/`backgroundSource` callbacks remain supported for separate
-endpoints, but they cannot be configured together with `source`.
+`source` publishes its present collections atomically. Separate
+endpoints are composed inside that callback; there are no parallel source
+channels.
 
 ## Abort + stale guard
 
@@ -115,11 +115,10 @@ Incremental updates are convenience/performance. For broad changes (schedule rul
 
 Refetch should preserve viewport/date/scroll and application-owned selection state.
 
-It also preserves the collections it does not own. A combined-source result
-replaces only the properties it returns; legacy sources replace only their
-own collection. Mutations survive only in collections omitted from the
-result. A returned collection replaces its current contents even when the
-response was formed before a local `updateEvent()`/`removeEvent()` mutation;
+It also preserves the collections it does not own. A source result replaces
+only the properties it returns. Mutations survive only in collections omitted
+from the result. A returned collection replaces its current contents even
+when the response was formed before a local `updateEvent()`/`removeEvent()` mutation;
 application reconciliation owns any reapplication or conflict handling. A
 dynamically returned `resources` collection does not re-enter the source
 that produced it: selection criteria belong to the application, which calls
