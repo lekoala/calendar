@@ -1,4 +1,6 @@
 import { Temporal } from "temporal-polyfill";
+import { getMonthWeeks, getViewRange, getVisibleDates, isKnownView, isResourceView, stepAnchor, toPlainDate } from "./core/dates.js";
+import { dates } from "./dates.js";
 export type SourceQuery = {
     start: Temporal.PlainDate;
     end: Temporal.PlainDate;
@@ -170,71 +172,23 @@ export type ExternalDropEntry = {
     onPointerDown: (event: PointerEvent) => void;
     onClick: (event: MouseEvent) => void;
 };
-/**
- * Civil date helpers shared with the main grid, exposed for external
- * navigators (mini-calendars, custom headers). One object with two access
- * paths: ESM `import { dates } from "…"`, and classic scripts
- * `customElements.get("calendar-view").dates` — the element static is the
- * very same reference, so nothing is re-wrapped.
- *
- * @type {{
- *   getMonthWeeks(
- *     date: Temporal.PlainDate | string,
- *     options?: { firstDay?: number, hiddenDays?: Iterable<number>, locale?: string },
- *   ): Temporal.PlainDate[][],
- *   startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate,
- *   toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate,
- *   getViewRange(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): { start: Temporal.PlainDate, end: Temporal.PlainDate },
- *   getVisibleDates(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): Temporal.PlainDate[],
- *   stepAnchor(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     direction: -1 | 1,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): Temporal.PlainDate,
- * }}
- */
-export declare const dates: {
-    getMonthWeeks(date: Temporal.PlainDate | string, options?: {
-        firstDay?: number;
-        hiddenDays?: Iterable<number>;
-        locale?: string;
-    }): Temporal.PlainDate[][];
-    startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate;
-    toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate;
-    getViewRange(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): {
-        start: Temporal.PlainDate;
-        end: Temporal.PlainDate;
-    };
-    getVisibleDates(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate[];
-    stepAnchor(date: Temporal.PlainDate | string, view: string, direction: -1 | 1, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate;
-};
+export { dates };
 export declare class CalendarViewElement extends HTMLElement {
     #private;
     static observedAttributes: string[];
     /** Pass-through for the shared civil helpers, same reference as the ESM `dates` export. */
     static dates: {
-        getMonthWeeks(date: Temporal.PlainDate | string, options?: {
-            firstDay?: number;
-            hiddenDays?: Iterable<number>;
-            locale?: string;
-        }): Temporal.PlainDate[][];
-        startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate;
-        toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate;
-        getViewRange(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): {
-            start: Temporal.PlainDate;
-            end: Temporal.PlainDate;
-        };
-        getVisibleDates(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate[];
-        stepAnchor(date: Temporal.PlainDate | string, view: string, direction: -1 | 1, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate;
+        getDayCount: typeof import("./core/dates.js").getDayCount;
+        getMonthWeeks: typeof getMonthWeeks;
+        getViewRange: typeof getViewRange;
+        getVisibleDates: typeof getVisibleDates;
+        isKnownView: typeof isKnownView;
+        isMonthView: typeof import("./core/dates.js").isMonthView;
+        isResourceView: typeof isResourceView;
+        isWeekAnchoredView: typeof import("./core/dates.js").isWeekAnchoredView;
+        startOfWeek: typeof import("./core/dates.js").startOfWeek;
+        stepAnchor: typeof stepAnchor;
+        toPlainDate: typeof toPlainDate;
     };
     connectedCallback(): void;
     disconnectedCallback(): void;

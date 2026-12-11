@@ -115,14 +115,22 @@ calendar.addEventListener('calendar:eventmove', (event) => {
 });
 ```
 
-Civil date helpers (mini-calendars, custom headers) come from one `dates`
-object, reachable through ESM and through the element static for
-classic-script (e.g. `file://`) consumers:
+Civil date and view helpers (mini-calendars, custom headers, server-side
+navigation) come from one `dates` object. The `/dates` subpath is DOM-free
+and safe in server JavaScript; browser consumers can use the package root,
+and classic-script (e.g. `file://`) consumers can use the element static —
+all three are the same object:
 
 ```js
-import { dates } from '@lekoala/calendar';
-const weeks = dates.getMonthWeeks('2026-09-03', { firstDay: 1 });
+import { dates } from '@lekoala/calendar/dates';
 
+const weeks = dates.getMonthWeeks('2026-09-03', { firstDay: 1 });
+const range = dates.getViewRange('2026-09-03', 'week');
+const visible = dates.getVisibleDates('2026-09-03', 'threeDays', { hiddenDays: [6, 7] });
+const next = dates.stepAnchor('2026-09-03', 'week', 1);
+const isResource = dates.isResourceView('resourceDay');
+
+// browser root: import { dates } from '@lekoala/calendar';
 // classic script: const { dates } = customElements.get('calendar-view');
 ```
 

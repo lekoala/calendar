@@ -45,6 +45,29 @@ try {
     env: { ...process.env, BUN_INSTALL_CACHE_DIR: join(consumer, "bun-cache"), BUN_TMPDIR: consumer },
   });
   writeFileSync(
+    join(consumer, "server-entry.js"),
+    `
+import { dates } from "@lekoala/calendar/dates";
+if (typeof HTMLElement !== "undefined") throw new Error("The dates subpath must stay DOM-free");
+if (dates.getDayCount("threeDays") !== 3) throw new Error("getDayCount failed");
+if (!dates.isKnownView("week") || dates.isKnownView("unknown")) throw new Error("isKnownView failed");
+if (!dates.isResourceView("resourceDay") || dates.isResourceView("day")) throw new Error("isResourceView failed");
+if (!dates.isMonthView("month") || dates.isMonthView("list")) throw new Error("isMonthView failed");
+if (!dates.isWeekAnchoredView("week") || dates.isWeekAnchoredView("threeDays")) {
+  throw new Error("isWeekAnchoredView failed");
+}
+const range = dates.getViewRange("2026-09-03", "week");
+if (range.start.toString() !== "2026-08-31" || range.end.toString() !== "2026-09-07") {
+  throw new Error("getViewRange failed");
+}
+`,
+  );
+  execFileSync(process.execPath, [join(consumer, "server-entry.js")], {
+    cwd: consumer,
+    stdio: "inherit",
+    timeout: 30_000,
+  });
+  writeFileSync(
     join(consumer, "entry.js"),
     `
 import { CalendarViewElement } from "@lekoala/calendar";

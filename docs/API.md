@@ -395,26 +395,29 @@ can be awaited uniformly.
 An aborted load settles its public promise as soon as it is canceled.
 A source that ignores cancellation can finish later without publishing its data.
 
-The `dates` export exposes the same civil navigation derivation as the
-element, for external navigators in a browser runtime. The package entry also
-defines the custom-element class, so it is not a server-side helper module:
+The DOM-free `@lekoala/calendar/dates` subpath exposes the same civil
+navigation derivation as the element, for browser or server JavaScript. The
+package root re-exports the same object for browser consumers, but evaluating
+the root also evaluates the custom-element class:
 
 ```js
-import { dates } from "@lekoala/calendar";
+import { dates } from "@lekoala/calendar/dates";
 
 dates.getViewRange(date, view, options);    // half-open source range
 dates.getVisibleDates(date, view, options); // rendered columns/groups
 dates.stepAnchor(date, view, 1, options);   // next anchor (-1 for previous)
+dates.getDayCount(view, options);           // rolling view length or null
+dates.isResourceView(view);                 // view classification helpers
 ```
 
-These helpers answer respectively which period to load, which days will be
-rendered, and where navigation lands. Hidden days shrink rendered weeks but
-extend rolling views so their effective `dayCount` remains visible; range
-ends are exclusive; month steps by calendar months. Shared JSON conformance
-fixtures live in `test/fixtures/date-navigation.json` so a server-side or
-non-JavaScript implementation can verify the same cases without importing
-the browser package entry. The smaller mini-calendar helpers (`getMonthWeeks`,
-`startOfWeek`, `toPlainDate`) remain on the same object.
+The navigation helpers answer respectively which period to load, which days
+will be rendered, and where navigation lands. Hidden days shrink rendered
+weeks but extend rolling views so their effective `dayCount` remains visible;
+range ends are exclusive; month steps by calendar months. Shared JSON
+conformance fixtures live in `test/fixtures/date-navigation.json` so a
+non-JavaScript implementation can verify the same cases. The smaller
+mini-calendar helpers (`getMonthWeeks`, `startOfWeek`, `toPlainDate`) remain
+on the same object.
 
 A malformed `date` attribute (`date="nope"`) does not throw inside the
 render frame: the anchor falls back to today in the configured zone and the
@@ -507,17 +510,21 @@ calendar.clearPreview();
 
 ## Civil date helpers
 
-External navigators (mini-calendars, custom headers) reuse the same civil
-derivation as the grid instead of hand-rolling month math. One object with
-two access paths to the same reference:
+External navigators (mini-calendars, custom headers, server-side toolbar
+generation) reuse the same civil derivation as the grid instead of
+hand-rolling month math. One object with three access paths to the same
+reference:
 
 ```js
-// ESM consumers import the helpers object.
-import { dates } from "@lekoala/calendar";
+// DOM-free ESM subpath, safe in server JavaScript.
+import { dates } from "@lekoala/calendar/dates";
+
+// Browser consumers may also use the package root.
+// import { dates } from "@lekoala/calendar";
 
 // Classic-script consumers (e.g. over file://) reach the exact same object
 // through the registered element class.
-const { dates } = customElements.get("calendar-view");
+const { dates: classicDates } = customElements.get("calendar-view");
 ```
 
 - `dates.getMonthWeeks(date, { firstDay, hiddenDays })` — the true civil
@@ -528,6 +535,18 @@ const { dates } = customElements.get("calendar-view");
 - `dates.startOfWeek(date, firstDay)` — first civil day of the containing
   week.
 - `dates.toPlainDate(value)` — accepts `Temporal.PlainDate` or ISO strings.
+- `dates.getViewRange(date, view, options)` — half-open civil range covering
+  the rendered days, suitable for a source query.
+- `dates.getVisibleDates(date, view, options)` — rendered dates after week
+  anchoring, rolling counts and hidden days.
+- `dates.stepAnchor(date, view, direction, options)` — previous/next anchor
+  using the same paging rules as the element.
+- `dates.getDayCount(view, options)` — effective visible-day count of a
+  rolling view, or `null` for week/month/unknown views.
+- `dates.isKnownView(view)`, `dates.isResourceView(view)`,
+  `dates.isMonthView(view)` and `dates.isWeekAnchoredView(view)` — the same
+  view classification rules as the core, so applications do not duplicate
+  the supported view list.
 
 ## Overlap queries
 

@@ -18,7 +18,12 @@ contract changes and adoption path.
   publication path for synchronous application-owned snapshots.
 * `dates.getViewRange()`, `dates.getVisibleDates()` and `dates.stepAnchor()`
   expose the public civil navigation derivation, with shared JSON conformance
-  fixtures in `test/fixtures/date-navigation.json`.
+  fixtures in `test/fixtures/date-navigation.json`. The same object also
+  exposes `getDayCount()` and the view classification helpers
+  (`isKnownView()`, `isResourceView()`, `isMonthView()`,
+  `isWeekAnchoredView()`). The DOM-free `@lekoala/calendar/dates` subpath
+  makes these helpers usable in server JavaScript; the package root and
+  `CalendarViewElement.dates` keep re-exporting the same object.
 * Every content hook receives the configured `view`; `eventContent` also
   receives the concrete event rendering `surface` (`timeGrid`, `allDay`,
   `month` or `list`). Public `CalendarView` and `EventSurface` types are

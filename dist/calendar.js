@@ -4479,6 +4479,21 @@
     return next;
   }
 
+  // src/dates.js
+  var dates = {
+    getDayCount,
+    getMonthWeeks,
+    getViewRange,
+    getVisibleDates,
+    isKnownView,
+    isMonthView,
+    isResourceView,
+    isWeekAnchoredView,
+    startOfWeek,
+    stepAnchor,
+    toPlainDate
+  };
+
   // src/render/dom.js
   function applyContent(element, content) {
     if (content == null)
@@ -7329,8 +7344,6 @@
     }
     return toZonedDateTime(start, timeZone).toPlainDate();
   }
-  var dates = { getMonthWeeks, startOfWeek, toPlainDate, getViewRange, getVisibleDates, stepAnchor };
-
   class CalendarViewElement extends HTMLElement {
     static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];
     static dates = dates;
