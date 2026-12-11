@@ -25,6 +25,10 @@
       "types": "./dist/types/index.d.ts",
       "import": "./src/index.js"
     },
+    "./dates": {
+      "types": "./dist/types/dates.d.ts",
+      "import": "./src/dates.js"
+    },
     "./define": {
       "types": "./dist/types/define.d.ts",
       "import": "./src/define.js"

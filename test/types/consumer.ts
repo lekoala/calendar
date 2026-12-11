@@ -1,3 +1,4 @@
+import { dates as serverDates } from "@lekoala/calendar/dates";
 import type { Temporal } from "temporal-polyfill";
 import type {
   CalendarConfig,
@@ -117,6 +118,13 @@ void dates.startOfWeek(anchor);
 void dates.getViewRange(anchor, "week", { hiddenDays: [6, 7] });
 void dates.getVisibleDates(anchor, "day", { dayCount: 3 });
 void dates.stepAnchor(anchor, "month", 1);
+void dates.getDayCount("threeDays", { dayCount: 5 });
+void dates.isKnownView("week");
+void dates.isResourceView("resourceDay");
+void dates.isMonthView("month");
+void dates.isWeekAnchoredView("week");
+const serverRange: ReturnType<typeof serverDates.getViewRange> = serverDates.getViewRange(anchor, "month");
+void serverRange;
 const weeks: ReturnType<typeof dates.getMonthWeeks> = dates.getMonthWeeks(anchor);
 void weeks[0]?.[0]?.toString();
 

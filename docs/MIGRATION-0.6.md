@@ -162,9 +162,13 @@ for that state instead.
 ## 8. Optional adoption: shared navigation helpers
 
 `dates` now exposes `getViewRange()`, `getVisibleDates()` and `stepAnchor()`
-beside the existing mini-calendar helpers. External navigators and parallel
-implementations can reuse them instead of duplicating hidden-day,
-exclusive-end and rolling-view rules. JSON conformance fixtures live in
+beside the existing mini-calendar helpers, plus `getDayCount()` and the view
+classification helpers (`isKnownView()`, `isResourceView()`, `isMonthView()`,
+`isWeekAnchoredView()`). External navigators and parallel implementations can
+reuse them instead of duplicating hidden-day, exclusive-end, rolling-view and
+view-list rules. The DOM-free `@lekoala/calendar/dates` subpath makes the same
+object usable in server JavaScript; the package root still re-exports it for
+browser consumers. JSON conformance fixtures live in
 `test/fixtures/date-navigation.json`.
 
 See [API](API.md), [Architecture](ARCHITECTURE.md) and

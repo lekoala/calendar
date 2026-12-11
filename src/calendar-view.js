@@ -10,7 +10,6 @@ import {
   minutesFromMidnight,
   resolveLocale,
   resolveSlotBounds,
-  startOfWeek,
   stepAnchor,
   toPlainDate,
 } from "./core/dates.js";
@@ -32,6 +31,7 @@ import { queryOverlaps, queryRangeContext } from "./core/overlaps.js";
 import { normalizePolicyDecision } from "./core/policy.js";
 import { describeEvent, instantRangeOf, toZonedDateTime } from "./core/slicing.js";
 import { nextStateChangeMs } from "./core/temporal.js";
+import { dates } from "./dates.js";
 import { emitCalendarEvent } from "./render/dom.js";
 import { renderList } from "./render/list.js";
 import { renderMonthGrid } from "./render/month-grid.js";
@@ -373,39 +373,7 @@ function targetDate(start, timeZone) {
   return toZonedDateTime(start, timeZone).toPlainDate();
 }
 
-/**
- * Civil date helpers shared with the main grid, exposed for external
- * navigators (mini-calendars, custom headers). One object with two access
- * paths: ESM `import { dates } from "…"`, and classic scripts
- * `customElements.get("calendar-view").dates` — the element static is the
- * very same reference, so nothing is re-wrapped.
- *
- * @type {{
- *   getMonthWeeks(
- *     date: Temporal.PlainDate | string,
- *     options?: { firstDay?: number, hiddenDays?: Iterable<number>, locale?: string },
- *   ): Temporal.PlainDate[][],
- *   startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate,
- *   toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate,
- *   getViewRange(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): { start: Temporal.PlainDate, end: Temporal.PlainDate },
- *   getVisibleDates(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): Temporal.PlainDate[],
- *   stepAnchor(
- *     date: Temporal.PlainDate | string,
- *     view: string,
- *     direction: -1 | 1,
- *     options?: import("./core/dates.js").DateDerivationOptions,
- *   ): Temporal.PlainDate,
- * }}
- */
-export const dates = { getMonthWeeks, startOfWeek, toPlainDate, getViewRange, getVisibleDates, stepAnchor };
+export { dates };
 
 export class CalendarViewElement extends HTMLElement {
   static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];

@@ -238,20 +238,36 @@ filterInput.addEventListener("input", debounce(() => {
 ```
 
 Local filtering keeps one broad response authoritative and projects it into
-the calendar. A projection is a new array of the same resource input objects,
-not mutation of canonical objects:
+the calendar. A projection is new arrays of the same input objects, not
+mutation of canonical objects. Project every collection together: resource
+columns follow `resources`, but month, list and solo views do not use that
+collection as an implicit event filter.
 
 ```js
 const allResources = await fetchResources();
+const allEvents = await fetchEvents();
+const allBackgrounds = await fetchBackgrounds();
 
-function publishResources() {
+function publishFilteredSchedule() {
+  const resources = allResources.filter((resource) => matchesFilter(resource, filters.query));
+  const ids = new Set(resources.map((resource) => resource.id));
+
   calendar.setData({
-    resources: allResources.filter((resource) => matchesFilter(resource, filters.query)),
+    resources,
+    events: allEvents.filter((event) => ids.has(event.resourceId)),
+    backgrounds: allBackgrounds.filter(
+      (background) => background.resourceId == null || ids.has(background.resourceId),
+    ),
   });
 }
 
-publishResources();
+publishFilteredSchedule();
 ```
+
+This example keeps global backgrounds and drops events whose resource is not
+selected. Whether resourceless events remain visible, and what an empty
+selection means, is application policy; put that decision directly in the
+projection.
 
 Do not use resources returned by the source as a trigger for another implicit
 load: the calendar deliberately does not re-enter the source that produced
