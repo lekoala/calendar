@@ -4043,27 +4043,46 @@
   function wallMinutes(zoned) {
     return wallTimeMinutes(zoned.toPlainTime());
   }
-  function sliceRangeForDay({ start, end, date, timeZone, slotMin, slotMax }) {
-    const day = toPlainDate(date);
-    const startZoned = toZonedDateTime(start, timeZone);
-    const endZoned = toZonedDateTime(end, timeZone);
+  function civilDateKey(date) {
+    const isoDate = date.calendarId === "iso8601" ? date : date.withCalendar("iso8601");
+    return isoDate.year * 1e4 + isoDate.month * 100 + isoDate.day;
+  }
+  function projectRange(range, timeZone) {
+    const startZoned = toZonedDateTime(range.start, timeZone);
+    const endZoned = toZonedDateTime(range.end, timeZone);
     if (Temporal2.ZonedDateTime.compare(endZoned, startZoned) <= 0)
       return null;
-    const startDay = startZoned.toPlainDate();
-    const endDay = endZoned.toPlainDate();
-    if (Temporal2.PlainDate.compare(day, startDay) < 0 || Temporal2.PlainDate.compare(day, endDay) > 0) {
-      return null;
+    const startPlain = startZoned.toPlainDateTime();
+    const endPlain = endZoned.toPlainDateTime();
+    return {
+      startZoned,
+      endZoned,
+      startKey: civilDateKey(startPlain),
+      endKey: civilDateKey(endPlain),
+      startWall: wallTimeMinutes(startPlain),
+      endWall: wallTimeMinutes(endPlain)
+    };
+  }
+  function sliceProjectedRangeForDay(range, dateKey, options) {
+    const startWall = dateKey === range.startKey ? range.startWall : options.slotMin;
+    let endWall = dateKey === range.endKey ? range.endWall : options.slotMax;
+    if (endWall <= startWall && dateKey === range.startKey && dateKey === range.endKey) {
+      endWall = startWall + range.startZoned.until(range.endZoned).total({ unit: "minutes" });
     }
-    const startWall = Temporal2.PlainDate.compare(day, startDay) === 0 ? wallMinutes(startZoned) : slotMin;
-    let endWall = Temporal2.PlainDate.compare(day, endDay) === 0 ? wallMinutes(endZoned) : slotMax;
-    if (endWall <= startWall && startDay.equals(day) && endDay.equals(day)) {
-      endWall = startWall + startZoned.until(endZoned).total({ unit: "minutes" });
-    }
-    const clippedStart = Math.max(slotMin, startWall);
-    const clippedEnd = Math.min(slotMax, endWall);
+    const clippedStart = Math.max(options.slotMin, startWall);
+    const clippedEnd = Math.min(options.slotMax, endWall);
     if (clippedEnd <= clippedStart)
       return null;
     return { start: clippedStart, end: clippedEnd };
+  }
+  function sliceRangeForDay({ start, end, date, timeZone, slotMin, slotMax }) {
+    const projected = projectRange({ start, end }, timeZone);
+    if (!projected)
+      return null;
+    const dateKey = civilDateKey(toPlainDate(date));
+    if (dateKey < projected.startKey || dateKey > projected.endKey)
+      return null;
+    return sliceProjectedRangeForDay(projected, dateKey, { slotMin, slotMax });
   }
   function sliceTimedEventForDay(event, date, options) {
     return sliceRangeForDay({
@@ -4938,10 +4957,6 @@
   }
 
   // src/core/time-grid-model.js
-  function plainDateKey(date) {
-    const isoDate = date.calendarId === "iso8601" ? date : date.withCalendar("iso8601");
-    return isoDate.year * 1e4 + isoDate.month * 100 + isoDate.day;
-  }
   function lowerBound(keys, target) {
     let low = 0;
     let high = keys.length;
@@ -4965,34 +4980,6 @@
         high = middle;
     }
     return low;
-  }
-  function projectRange(range, timeZone) {
-    const startZoned = toZonedDateTime(range.start, timeZone);
-    const endZoned = toZonedDateTime(range.end, timeZone);
-    if (Temporal2.ZonedDateTime.compare(endZoned, startZoned) <= 0)
-      return null;
-    const startPlain = startZoned.toPlainDateTime();
-    const endPlain = endZoned.toPlainDateTime();
-    return {
-      startZoned,
-      endZoned,
-      startKey: plainDateKey(startPlain),
-      endKey: plainDateKey(endPlain),
-      startWall: wallTimeMinutes(startPlain),
-      endWall: wallTimeMinutes(endPlain)
-    };
-  }
-  function sliceProjectedRangeForDay(range, dateKey, options) {
-    const startWall = dateKey === range.startKey ? range.startWall : options.slotMin;
-    let endWall = dateKey === range.endKey ? range.endWall : options.slotMax;
-    if (endWall <= startWall && dateKey === range.startKey && dateKey === range.endKey) {
-      endWall = startWall + range.startZoned.until(range.endZoned).total({ unit: "minutes" });
-    }
-    const clippedStart = Math.max(options.slotMin, startWall);
-    const clippedEnd = Math.min(options.slotMax, endWall);
-    if (clippedEnd <= clippedStart)
-      return null;
-    return { start: clippedStart, end: clippedEnd };
   }
   function finishTimedColumns(columnData, options) {
     return columnData.map(({ events, backgrounds }) => ({
@@ -5024,17 +5011,21 @@
     const columnsByDate = new Map;
     const soloColumnsByDate = new Map;
     const resourceColumnsByKey = new Map;
+    const renderedResourceIds = new Set;
+    let hasSoloColumns = false;
     for (let index = 0;index < columns.length; index += 1) {
       const column = columns[index];
-      const dateKey = plainDateKey(column.date);
+      const dateKey = civilDateKey(column.date);
       const dateIndexes = columnsByDate.get(dateKey) ?? [];
       dateIndexes.push(index);
       columnsByDate.set(dateKey, dateIndexes);
       if (!column.resource) {
+        hasSoloColumns = true;
         const soloIndexes = soloColumnsByDate.get(dateKey) ?? [];
         soloIndexes.push(index);
         soloColumnsByDate.set(dateKey, soloIndexes);
       } else {
+        renderedResourceIds.add(column.resource.id);
         const key = `${column.resource.id}|${dateKey}`;
         const resourceIndexes = resourceColumnsByKey.get(key) ?? [];
         resourceIndexes.push(index);
@@ -5046,6 +5037,14 @@
     const distribute = (range, isBackground) => {
       if (range.allDay === true)
         return;
+      if (!hasSoloColumns) {
+        if (isBackground) {
+          if (range.resourceId != null && !renderedResourceIds.has(range.resourceId))
+            return;
+        } else if (range.resourceId == null || !renderedResourceIds.has(range.resourceId)) {
+          return;
+        }
+      }
       const projected = projectRange(range, options.timeZone);
       if (!projected)
         return;

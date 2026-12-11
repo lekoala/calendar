@@ -1,12 +1,3 @@
-import { Temporal } from "temporal-polyfill";
-export type ProjectedRange = {
-    startZoned: Temporal.ZonedDateTime;
-    endZoned: Temporal.ZonedDateTime;
-    startKey: number;
-    endKey: number;
-    startWall: number;
-    endWall: number;
-};
 /**
  * Clip timed ranges to every column in one pass over events and backgrounds.
  *

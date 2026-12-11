@@ -87,6 +87,77 @@ export function wallMinutes(zoned) {
 }
 
 /**
+ * @typedef {object} ProjectedRange
+ * @property {Temporal.ZonedDateTime} startZoned
+ * @property {Temporal.ZonedDateTime} endZoned
+ * @property {number} startKey
+ * @property {number} endKey
+ * @property {number} startWall
+ * @property {number} endWall
+ */
+
+/**
+ * Dense numeric key for ordering and indexing ISO civil dates without paying
+ * for a string projection in every render.
+ *
+ * @param {Temporal.PlainDate | Temporal.PlainDateTime} date
+ * @returns {number}
+ */
+export function civilDateKey(date) {
+  const isoDate = date.calendarId === "iso8601" ? date : date.withCalendar("iso8601");
+  return isoDate.year * 10_000 + isoDate.month * 100 + isoDate.day;
+}
+
+/**
+ * Project one timed range into the render zone once. Slicing individual
+ * columns then only compares numeric date keys and wall-minute projections.
+ *
+ * @param {{ start: unknown, end: unknown }} range
+ * @param {string} timeZone
+ * @returns {ProjectedRange | null}
+ */
+export function projectRange(range, timeZone) {
+  const startZoned = toZonedDateTime(range.start, timeZone);
+  const endZoned = toZonedDateTime(range.end, timeZone);
+  if (Temporal.ZonedDateTime.compare(endZoned, startZoned) <= 0) return null;
+  const startPlain = startZoned.toPlainDateTime();
+  const endPlain = endZoned.toPlainDateTime();
+  return {
+    startZoned,
+    endZoned,
+    startKey: civilDateKey(startPlain),
+    endKey: civilDateKey(endPlain),
+    startWall: wallTimeMinutes(startPlain),
+    endWall: wallTimeMinutes(endPlain),
+  };
+}
+
+/**
+ * Slice an already projected range onto one civil date key, clipped to the
+ * visible slot range. Returns `null` when the visible slice has no positive
+ * duration.
+ *
+ * @param {ProjectedRange} range
+ * @param {number} dateKey
+ * @param {{ slotMin: number, slotMax: number }} options
+ * @returns {{ start: number, end: number } | null}
+ */
+export function sliceProjectedRangeForDay(range, dateKey, options) {
+  const startWall = dateKey === range.startKey ? range.startWall : options.slotMin;
+  let endWall = dateKey === range.endKey ? range.endWall : options.slotMax;
+  // During a backward clock change, valid instants can project to reversed
+  // or equal wall times. Keep the start anchor and display elapsed duration
+  // for this otherwise invisible slice; canonical boundaries stay unchanged.
+  if (endWall <= startWall && dateKey === range.startKey && dateKey === range.endKey) {
+    endWall = startWall + range.startZoned.until(range.endZoned).total({ unit: "minutes" });
+  }
+  const clippedStart = Math.max(options.slotMin, startWall);
+  const clippedEnd = Math.min(options.slotMax, endWall);
+  if (clippedEnd <= clippedStart) return null;
+  return { start: clippedStart, end: clippedEnd };
+}
+
+/**
  * Slice a [start, end) range onto one civil date, clipped to the visible
  * slot range. Returns `null` when the visible slice has no positive
  * duration.
@@ -104,29 +175,11 @@ export function wallMinutes(zoned) {
  * @returns {{ start: number, end: number } | null}
  */
 export function sliceRangeForDay({ start, end, date, timeZone, slotMin, slotMax }) {
-  const day = toPlainDate(date);
-  const startZoned = toZonedDateTime(start, timeZone);
-  const endZoned = toZonedDateTime(end, timeZone);
-  if (Temporal.ZonedDateTime.compare(endZoned, startZoned) <= 0) return null;
-
-  const startDay = startZoned.toPlainDate();
-  const endDay = endZoned.toPlainDate();
-  if (Temporal.PlainDate.compare(day, startDay) < 0 || Temporal.PlainDate.compare(day, endDay) > 0) {
-    return null;
-  }
-
-  const startWall = Temporal.PlainDate.compare(day, startDay) === 0 ? wallMinutes(startZoned) : slotMin;
-  let endWall = Temporal.PlainDate.compare(day, endDay) === 0 ? wallMinutes(endZoned) : slotMax;
-  // During a backward clock change, valid instants can project to reversed
-  // or equal wall times. Keep the start anchor and display elapsed duration
-  // for this otherwise invisible slice; canonical boundaries stay unchanged.
-  if (endWall <= startWall && startDay.equals(day) && endDay.equals(day)) {
-    endWall = startWall + startZoned.until(endZoned).total({ unit: "minutes" });
-  }
-  const clippedStart = Math.max(slotMin, startWall);
-  const clippedEnd = Math.min(slotMax, endWall);
-  if (clippedEnd <= clippedStart) return null;
-  return { start: clippedStart, end: clippedEnd };
+  const projected = projectRange({ start, end }, timeZone);
+  if (!projected) return null;
+  const dateKey = civilDateKey(toPlainDate(date));
+  if (dateKey < projected.startKey || dateKey > projected.endKey) return null;
+  return sliceProjectedRangeForDay(projected, dateKey, { slotMin, slotMax });
 }
 
 /**

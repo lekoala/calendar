@@ -1,29 +1,6 @@
-import { Temporal } from "temporal-polyfill";
 import { eventGeometry } from "./geometry.js";
 import { layoutEvents } from "./layout.js";
-import { toZonedDateTime, wallTimeMinutes } from "./slicing.js";
-
-/**
- * @typedef {object} ProjectedRange
- * @property {Temporal.ZonedDateTime} startZoned
- * @property {Temporal.ZonedDateTime} endZoned
- * @property {number} startKey
- * @property {number} endKey
- * @property {number} startWall
- * @property {number} endWall
- */
-
-/**
- * Dense numeric key for ordering and indexing ISO civil dates without paying
- * for a string projection in every render.
- *
- * @param {Temporal.PlainDate | Temporal.PlainDateTime} date
- * @returns {number}
- */
-function plainDateKey(date) {
-  const isoDate = date.calendarId === "iso8601" ? date : date.withCalendar("iso8601");
-  return isoDate.year * 10_000 + isoDate.month * 100 + isoDate.day;
-}
+import { civilDateKey, projectRange, sliceProjectedRangeForDay } from "./slicing.js";
 
 /**
  * First index whose key is `target` or greater.
@@ -59,54 +36,6 @@ function upperBound(keys, target) {
     else high = middle;
   }
   return low;
-}
-
-/**
- * Project one timed range into the render zone once. Slicing individual
- * columns then only compares numeric date keys and wall-minute projections.
- *
- * @param {{ start: unknown, end: unknown }} range
- * @param {string} timeZone
- * @returns {ProjectedRange | null}
- */
-function projectRange(range, timeZone) {
-  const startZoned = toZonedDateTime(range.start, timeZone);
-  const endZoned = toZonedDateTime(range.end, timeZone);
-  if (Temporal.ZonedDateTime.compare(endZoned, startZoned) <= 0) return null;
-  const startPlain = startZoned.toPlainDateTime();
-  const endPlain = endZoned.toPlainDateTime();
-  return {
-    startZoned,
-    endZoned,
-    startKey: plainDateKey(startPlain),
-    endKey: plainDateKey(endPlain),
-    startWall: wallTimeMinutes(startPlain),
-    endWall: wallTimeMinutes(endPlain),
-  };
-}
-
-/**
- * Slice an already projected range with the same wall-clock/DST contract as
- * `sliceRangeForDay()`.
- *
- * @param {ProjectedRange} range
- * @param {number} dateKey
- * @param {{ slotMin: number, slotMax: number }} options
- * @returns {{ start: number, end: number } | null}
- */
-function sliceProjectedRangeForDay(range, dateKey, options) {
-  const startWall = dateKey === range.startKey ? range.startWall : options.slotMin;
-  let endWall = dateKey === range.endKey ? range.endWall : options.slotMax;
-  // During a backward clock change, valid instants can project to reversed
-  // or equal wall times. Keep the start anchor and display elapsed duration
-  // for this otherwise invisible slice; canonical boundaries stay unchanged.
-  if (endWall <= startWall && dateKey === range.startKey && dateKey === range.endKey) {
-    endWall = startWall + range.startZoned.until(range.endZoned).total({ unit: "minutes" });
-  }
-  const clippedStart = Math.max(options.slotMin, startWall);
-  const clippedEnd = Math.min(options.slotMax, endWall);
-  if (clippedEnd <= clippedStart) return null;
-  return { start: clippedStart, end: clippedEnd };
 }
 
 /**
@@ -162,17 +91,22 @@ export function deriveTimedColumns(columns, events, backgrounds, options) {
   const soloColumnsByDate = new Map();
   /** @type {Map<string, number[]>} */
   const resourceColumnsByKey = new Map();
+  /** @type {Set<string>} */
+  const renderedResourceIds = new Set();
+  let hasSoloColumns = false;
   for (let index = 0; index < columns.length; index += 1) {
     const column = columns[index];
-    const dateKey = plainDateKey(column.date);
+    const dateKey = civilDateKey(column.date);
     const dateIndexes = columnsByDate.get(dateKey) ?? [];
     dateIndexes.push(index);
     columnsByDate.set(dateKey, dateIndexes);
     if (!column.resource) {
+      hasSoloColumns = true;
       const soloIndexes = soloColumnsByDate.get(dateKey) ?? [];
       soloIndexes.push(index);
       soloColumnsByDate.set(dateKey, soloIndexes);
     } else {
+      renderedResourceIds.add(column.resource.id);
       const key = `${column.resource.id}|${dateKey}`;
       const resourceIndexes = resourceColumnsByKey.get(key) ?? [];
       resourceIndexes.push(index);
@@ -189,6 +123,13 @@ export function deriveTimedColumns(columns, events, backgrounds, options) {
    */
   const distribute = (range, isBackground) => {
     if (range.allDay === true) return;
+    if (!hasSoloColumns) {
+      if (isBackground) {
+        if (range.resourceId != null && !renderedResourceIds.has(range.resourceId)) return;
+      } else if (range.resourceId == null || !renderedResourceIds.has(range.resourceId)) {
+        return;
+      }
+    }
     const projected = projectRange(range, options.timeZone);
     if (!projected) return;
     const first = lowerBound(dateKeys, projected.startKey);

@@ -78,6 +78,12 @@ test("batched timed columns distribute ranges by resource and date in input orde
       start: "2026-09-01T09:00:00+02:00[Europe/Brussels]",
       end: "2026-09-01T10:00:00+02:00[Europe/Brussels]",
     }),
+    normalizeEvent({
+      id: "a-utc",
+      resourceId: "a",
+      start: "2026-09-07T05:30:00Z[UTC]",
+      end: "2026-09-07T06:00:00Z[UTC]",
+    }),
   ];
   const backgrounds = [
     normalizeBackground({
@@ -101,6 +107,7 @@ test("batched timed columns distribute ranges by resource and date in input orde
       [
         ["a-first", 540, 600],
         ["a-overnight", 1320, 1440],
+        ["a-utc", 450, 480],
       ],
       [["a-overnight", 0, 540]],
       [["b-first", 540, 600]],
