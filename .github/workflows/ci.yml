@@ -24,7 +24,7 @@ jobs:
       matrix:
         shard: [1, 2, 3]
     container:
-      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
     env:
       HOME: /root
     steps:
@@ -55,7 +55,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: verify
     container:
-      image: mcr.microsoft.com/playwright:v1.64.0-noble
+      image: mcr.microsoft.com/playwright:v1.66.0-noble
     env:
       HOME: /root
     steps:
