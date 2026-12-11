@@ -25,7 +25,7 @@ import { Temporal } from "temporal-polyfill";
  * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
  * @param {import("./dom.js").BackgroundContent} [input.backgroundContent]
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
- * @returns {DocumentFragment}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export declare function renderList({ dates, view, events, backgrounds, options, now, eventContent, dayHeaderContent, backgroundContent, }: {
     dates: Temporal.PlainDate[];
@@ -41,5 +41,5 @@ export declare function renderList({ dates, view, events, backgrounds, options, 
     dayHeaderContent?: import("./dom.js").DayHeaderContent;
     backgroundContent?: import("./dom.js").BackgroundContent;
     now?: Temporal.ZonedDateTime;
-}): DocumentFragment;
+}): import("./dom.js").CalendarRenderer;
 //# sourceMappingURL=list.d.ts.map

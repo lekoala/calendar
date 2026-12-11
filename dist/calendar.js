@@ -4579,7 +4579,7 @@
       root.append(group);
     }
     fragment.append(root);
-    return fragment;
+    return { fragment, update: () => false, dispose: () => {} };
   }
   function renderBackgroundRow(row, date, labels, backgroundContent, view) {
     const background = row.item;
@@ -4754,13 +4754,14 @@
       }
       root.append(row);
     }
-    const update = (events, now) => {
+    const update = ({ events, now }) => {
       for (const updateDay of updateDays)
         updateDay(events, now);
+      return true;
     };
-    update(events, renderNow);
+    update({ events, now: renderNow });
     fragment.append(root);
-    return { fragment, update };
+    return { fragment, update, dispose: () => {} };
   }
 
   // src/render/sticky-headers.js
@@ -5721,7 +5722,6 @@
   function bindExternalPlacement({
     root,
     lane,
-    columns,
     bodies,
     columnIndexAtX,
     gridHit,
@@ -5813,7 +5813,7 @@
         const previous = cached(key);
         if (previous)
           return previous;
-        const column = columns[index];
+        const column = bodies[index].column;
         const resourceId = column.resource?.id ?? null;
         const policy = host.checkInteraction({
           action: "external",
@@ -5858,7 +5858,7 @@
       const previous = cached(key);
       if (previous)
         return previous;
-      const column = columns[hit.column];
+      const column = bodies[hit.column].column;
       const time = zonedDateTimeAt(column.date, start, timeZone);
       const resourceId = column.resource?.id ?? null;
       const policy = host.checkInteraction({
@@ -6075,8 +6075,8 @@
     const columns = resourceView ? getResourceColumns(orderedResources, dates) : getTimeGridColumns(dates);
     const gridTemplate = `var(--calendar-axis-size) repeat(${Math.max(1, columns.length)}, minmax(var(--calendar-column-min), 1fr))`;
     const columnIndexAtX = (clientX) => {
-      for (let index = 0;index < bodies.length; index += 1) {
-        const rect = bodies[index].body.getBoundingClientRect();
+      for (let index = 0;index < columnStates.length; index += 1) {
+        const rect = columnStates[index].body.getBoundingClientRect();
         if (clientX >= rect.left && clientX < rect.right)
           return index;
       }
@@ -6305,10 +6305,9 @@
       root.append(lane);
     axis.style.gridColumn = "1";
     axis.style.gridRow = showAllDay ? "3" : "2";
-    const bodies = [];
-    const columnSlices = [];
+    const columnStates = [];
     function columnEdges(index, excludeId = null) {
-      const slices = columnSlices[index];
+      const slices = columnStates[index]?.model;
       if (!slices)
         return [];
       const edges = [];
@@ -6326,10 +6325,10 @@
     }
     function gridHit(clientX, clientY) {
       const body = elementAtPoint(root, clientX, clientY)?.closest(".cv-day-body");
-      const index = bodies.findIndex((entry) => entry.body === body);
+      const index = columnStates.findIndex((entry) => entry.body === body);
       if (index < 0)
         return null;
-      const target = bodies[index];
+      const target = columnStates[index];
       const hit = columnHit(target.column, target.body, clientX, clientY);
       return hit ? { ...hit, column: index } : null;
     }
@@ -6434,8 +6433,8 @@
           target?.focus();
           return;
         }
-        const bodyIndex = bodies.findIndex((entry) => entry.body === currentBody);
-        const target = bodies[bodyIndex + (key === "ArrowRight" ? 1 : -1)];
+        const bodyIndex = columnStates.findIndex((entry) => entry.body === currentBody);
+        const target = columnStates[bodyIndex + (key === "ArrowRight" ? 1 : -1)];
         if (!target)
           return;
         const peers = focusableEvents(target.body);
@@ -6694,7 +6693,7 @@
         let dragOk = true;
         function dragTarget(hit) {
           const raw = hit.minutes - grabOffset;
-          const target = bodies[hit.column];
+          const target = columnStates[hit.column];
           const start = Math.min(Math.max(magnetOrSnap(raw, "floor", columnEdges(hit.column, event.id)), startMinutes), endMinutes - duration);
           return { ...target, start, droppable: target.column.resource?.droppable !== false };
         }
@@ -6810,12 +6809,12 @@
       }
       return node;
     }
-    columnSlices.push(...deriveTimedColumns(columns, events, backgrounds, {
+    const initialModels = deriveTimedColumns(columns, events, backgrounds, {
       timeZone,
       slotMin: startMinutes,
       slotMax: endMinutes,
       pxPerMinute
-    }));
+    });
     for (let columnIndex = 0;columnIndex < columns.length; columnIndex += 1) {
       const column = columns[columnIndex];
       const day = document.createElement("section");
@@ -6834,7 +6833,7 @@
         line.style.top = `${(minute - startMinutes) * pxPerMinute}px`;
         body.append(line);
       }
-      const model = columnSlices[columnIndex];
+      const model = initialModels[columnIndex];
       for (const { background, geometry } of model.backgrounds) {
         const node = document.createElement("div");
         node.className = ["cv-background", ...background.classNames ?? []].join(" ");
@@ -7040,7 +7039,7 @@
         }, (press) => press.target instanceof Element && press.target.closest(".cv-event") !== null));
       }
       day.append(body);
-      bodies.push({ column, body });
+      columnStates.push({ column, body, model });
       root.append(day);
     }
     function applyTimedGeometry(node, item) {
@@ -7072,7 +7071,7 @@
       longPressDisposers.delete(node);
       node.remove();
     }
-    function update(nextEvents, nextNow) {
+    function update({ events: nextEvents, now: nextNow }) {
       const previousAllDay = new Map(previousEvents.filter((item) => item.allDay === true).map((item) => [item.id, item]));
       const nextAllDay = new Map(nextEvents.filter((item) => item.allDay === true).map((item) => [item.id, item]));
       if (previousAllDay.size !== nextAllDay.size)
@@ -7090,12 +7089,11 @@
         slotMax: endMinutes,
         pxPerMinute
       });
-      for (let index = 0;index < columns.length; index += 1) {
-        const column = columns[index];
-        const body = bodies[index].body;
+      for (let index = 0;index < columnStates.length; index += 1) {
+        const { column, body } = columnStates[index];
         const overlay = body.querySelector(":scope > :is(.cv-hover, .cv-select-ghost, .cv-preview, .cv-external-ghost, .cv-drag-mirror)") ?? null;
         const model = models[index];
-        columnSlices[index] = model;
+        columnStates[index].model = model;
         let reference = overlay;
         for (let itemIndex = model.events.length - 1;itemIndex >= 0; itemIndex -= 1) {
           const item = model.events[itemIndex];
@@ -7140,7 +7138,7 @@
       if (!preview)
         return;
       const sliceOptions = { timeZone, slotMin: startMinutes, slotMax: endMinutes };
-      for (const { column, body } of bodies) {
+      for (const { column, body } of columnStates) {
         if (!eventBelongsToColumn(preview, column))
           continue;
         const slice = sliceTimedEventForDay(preview, column.date, sliceOptions);
@@ -7168,8 +7166,7 @@
     host.setExternalDropTarget(bindExternalPlacement({
       root,
       lane,
-      columns,
-      bodies,
+      bodies: columnStates,
       columnIndexAtX,
       gridHit,
       startMinutes,
@@ -7181,7 +7178,7 @@
       host
     }));
     host.setNowIndicatorCleanup(startNowIndicator({
-      bodies,
+      bodies: columnStates,
       timeZone,
       slotMin: startMinutes,
       slotMax: endMinutes,
@@ -7354,9 +7351,7 @@
     #warnedView = null;
     #renderQueued = false;
     #replaceRender = false;
-    #updateMonth = null;
-    #updateTimeGrid = null;
-    #disposeTimeGrid = null;
+    #activeRenderer = null;
     #interactionRevision = 0;
     #afterRenderQueue = [];
     #pendingAnnounce = null;
@@ -7378,10 +7373,8 @@
       }
     }
     disconnectedCallback() {
-      this.#updateMonth = null;
-      this.#updateTimeGrid = null;
-      this.#disposeTimeGrid?.();
-      this.#disposeTimeGrid = null;
+      this.#activeRenderer?.instance.dispose();
+      this.#activeRenderer = null;
       this.#stopHeaderObservation?.();
       this.#stopHeaderObservation = null;
       this.#stopNowIndicator?.();
@@ -8164,8 +8157,6 @@
     }
     #options() {
       const bounds = resolveSlotBounds(this.getAttribute("slot-min") ?? "", this.getAttribute("slot-max") ?? "", DEFAULTS);
-      const positiveOr = (value, fallback) => typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-      const monthLimit = this.#config.monthEventLimit ?? 3;
       return {
         timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
         locale: this.#resolveLocale(),
@@ -8173,11 +8164,11 @@
         editable: this.#config.editable,
         slotMin: bounds.slotMin,
         slotMax: bounds.slotMax,
-        slotLabelInterval: positiveOr(this.#config.slotLabelInterval, DEFAULTS.slotLabelInterval),
-        pxPerMinute: positiveOr(this.#config.pxPerMinute, DEFAULTS.pxPerMinute),
+        slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
+        pxPerMinute: this.#config.pxPerMinute ?? DEFAULTS.pxPerMinute,
         snapDuration: this.#config.snapDuration ?? DEFAULTS.snapDuration,
         defaultTimedEventDuration: this.#config.defaultTimedEventDuration ?? DEFAULTS.defaultTimedEventDuration,
-        monthEventLimit: Number.isInteger(monthLimit) && monthLimit >= 0 ? monthLimit : 3,
+        monthEventLimit: this.#config.monthEventLimit ?? 3,
         monthEventOrder: this.#config.monthEventOrder,
         allDaySlot: this.#config.allDaySlot ?? true
       };
@@ -8198,15 +8189,8 @@
       const active = focusRoot.activeElement;
       const focusOwner = active instanceof Element && this.contains(active) ? active.closest("[data-focus-key]") : null;
       const focusKey = focusOwner instanceof HTMLElement ? focusOwner.dataset.focusKey ?? null : null;
-      const updateMonth = !replace && renderer === "month" ? this.#updateMonth : null;
-      const updateTimeGrid = !replace && renderer === "timeGrid" ? this.#updateTimeGrid : null;
-      let partial = false;
-      if (updateMonth) {
-        updateMonth(this.#events, now);
-        partial = true;
-      } else if (updateTimeGrid) {
-        partial = updateTimeGrid(this.#events, now);
-      }
+      const activeRenderer = !replace && this.#activeRenderer?.kind === renderer ? this.#activeRenderer.instance : null;
+      let partial = activeRenderer?.update({ events: this.#events, now }) === true;
       if (!partial) {
         this.#stopHeaderObservation?.();
         this.#stopHeaderObservation = null;
@@ -8214,10 +8198,8 @@
         this.#stopNowIndicator = null;
         this.#externalDropTarget?.clear();
         this.#externalDropTarget = null;
-        this.#disposeTimeGrid?.();
-        this.#disposeTimeGrid = null;
-        this.#updateTimeGrid = null;
-        this.#updateMonth = null;
+        this.#activeRenderer?.instance.dispose();
+        this.#activeRenderer = null;
         const scroll = this.querySelector(".cv-scroller");
         const scrollTop = scroll?.scrollTop ?? 0;
         const scrollLeft = scroll?.scrollLeft ?? 0;
@@ -8245,9 +8227,9 @@
             checkInteraction: (input) => this.checkInteraction(input)
           });
           scroller.append(month.fragment);
-          this.#updateMonth = month.update;
+          this.#activeRenderer = { kind: "month", instance: month };
         } else if (renderer === "list") {
-          scroller.append(renderList({
+          const list = renderList({
             dates: dates2,
             view: this.view,
             events: this.#events,
@@ -8257,7 +8239,9 @@
             eventContent: this.#config.eventContent,
             dayHeaderContent: this.#config.dayHeaderContent,
             backgroundContent: this.#config.backgroundContent
-          }));
+          });
+          scroller.append(list.fragment);
+          this.#activeRenderer = { kind: "list", instance: list };
         } else {
           const grid = renderTimeGrid({
             dates: dates2,
@@ -8295,8 +8279,7 @@
             slotLabelContent: this.#config.slotLabelContent
           });
           scroller.append(grid.fragment);
-          this.#updateTimeGrid = grid.update;
-          this.#disposeTimeGrid = grid.dispose;
+          this.#activeRenderer = { kind: "timeGrid", instance: grid };
         }
         this.append(scroller);
         this.#stopHeaderObservation = observeStickyHeaders(scroller);

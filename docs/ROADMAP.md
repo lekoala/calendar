@@ -326,8 +326,8 @@ no stale render. Use case §19.
 The engine side is covered in `test/browser/basic.spec.js`: a deferred
 `revert()` after a removal, after a newer move, after an ABA sequence and
 after an echo that confirmed the optimistic placement. `revert()` therefore
-matches the *write* it created, not only the range in state — an internal
-per-event placement ticket, no public API change.
+matches the *write* it created, not only the range in state — canonical object
+identity marks that write, with no public API change.
 
 Application-side reconciliation stays out of the core and is covered by the
 sync adapter contract: echo deduplication (`shouldIgnoreEcho`) and the

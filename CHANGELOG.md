@@ -87,6 +87,11 @@ contract changes and adoption path.
   `bun run bench:time-grid` provides a reproducible model benchmark at tens,
   hundreds and thousands of events; no persistent cache or invalidation
   mechanism is added.
+* View renderers now share one internal `{ fragment, update(state), dispose() }`
+  ownership contract, and each rendered time-grid column keeps its coordinate,
+  body and latest derived model in one record. This removes renderer-specific
+  update/dispose bookkeeping and parallel column/slice arrays without changing
+  the public API.
 * Optimistic mutation reverts use canonical object identity instead of a
   parallel placement-ticket mechanism. Every write creates a fresh object,
   including a revert, so stale reverts remain no-ops in deletion, refetch,

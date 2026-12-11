@@ -12,8 +12,7 @@ import { elementAtPoint } from "./dom.js";
  * @param {object} input
  * @param {HTMLDivElement} input.root
  * @param {HTMLDivElement} input.lane
- * @param {import("../core/resources.js").TimeGridColumn[]} input.columns
- * @param {Array<{ body: HTMLDivElement }>} input.bodies
+ * @param {Array<{ column: import("../core/resources.js").TimeGridColumn, body: HTMLDivElement }>} input.bodies
  * @param {(x: number) => number} input.columnIndexAtX
  * @param {(x: number, y: number) => ReturnType<typeof import("../core/hit.js").hitTest>} input.gridHit
  * @param {number} input.startMinutes
@@ -28,7 +27,6 @@ import { elementAtPoint } from "./dom.js";
 export function bindExternalPlacement({
   root,
   lane,
-  columns,
   bodies,
   columnIndexAtX,
   gridHit,
@@ -203,7 +201,7 @@ export function bindExternalPlacement({
       const key = `lane:${index}`;
       const previous = cached(key);
       if (previous) return previous;
-      const column = columns[index];
+      const column = bodies[index].column;
       const resourceId = column.resource?.id ?? null;
       // Global interaction policy first, source-specific `validate` second;
       // the first refusal wins. A lane drop covers its civil day.
@@ -258,7 +256,7 @@ export function bindExternalPlacement({
     const key = `grid:${hit.column}:${start}:${end}`;
     const previous = cached(key);
     if (previous) return previous;
-    const column = columns[hit.column];
+    const column = bodies[hit.column].column;
     const time = zonedDateTimeAt(column.date, start, timeZone);
     const resourceId = column.resource?.id ?? null;
     // Same chain as the lane: global policy, then source `validate`.

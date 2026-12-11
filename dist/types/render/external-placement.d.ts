@@ -7,8 +7,7 @@ export type TimeGridHost = import("./time-grid.js").TimeGridHost;
  * @param {object} input
  * @param {HTMLDivElement} input.root
  * @param {HTMLDivElement} input.lane
- * @param {import("../core/resources.js").TimeGridColumn[]} input.columns
- * @param {Array<{ body: HTMLDivElement }>} input.bodies
+ * @param {Array<{ column: import("../core/resources.js").TimeGridColumn, body: HTMLDivElement }>} input.bodies
  * @param {(x: number) => number} input.columnIndexAtX
  * @param {(x: number, y: number) => ReturnType<typeof import("../core/hit.js").hitTest>} input.gridHit
  * @param {number} input.startMinutes
@@ -20,11 +19,11 @@ export type TimeGridHost = import("./time-grid.js").TimeGridHost;
  * @param {Pick<TimeGridHost, "getExternalDrag" | "getInteractionRevision" | "checkInteraction" | "getRangeContext">} input.host
  * @returns {import("./time-grid.js").ExternalDropTarget}
  */
-export declare function bindExternalPlacement({ root, lane, columns, bodies, columnIndexAtX, gridHit, startMinutes, endMinutes, pxPerMinute, defaultDuration, snapStep, timeZone, host, }: {
+export declare function bindExternalPlacement({ root, lane, bodies, columnIndexAtX, gridHit, startMinutes, endMinutes, pxPerMinute, defaultDuration, snapStep, timeZone, host, }: {
     root: HTMLDivElement;
     lane: HTMLDivElement;
-    columns: import("../core/resources.js").TimeGridColumn[];
     bodies: Array<{
+        column: import("../core/resources.js").TimeGridColumn;
         body: HTMLDivElement;
     }>;
     columnIndexAtX: (x: number) => number;

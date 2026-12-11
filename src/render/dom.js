@@ -16,6 +16,27 @@
  */
 
 /**
+ * Incremental state offered to an already rendered view. Structural inputs
+ * (dates, resources, options and backgrounds) still rebuild the renderer;
+ * `update` is the narrow same-structure event/render-instant seam.
+ *
+ * @typedef {object} RendererState
+ * @property {import("../core/model.js").NormalizedEvent[]} events
+ * @property {import("temporal-polyfill").Temporal.ZonedDateTime} now
+ */
+
+/**
+ * Common renderer ownership contract: one fragment to insert, one narrow
+ * in-place update seam, and one explicit teardown. `update` returns false
+ * when the renderer cannot represent the change incrementally.
+ *
+ * @typedef {object} CalendarRenderer
+ * @property {DocumentFragment} fragment
+ * @property {(state: RendererState) => boolean} update
+ * @property {() => void} dispose
+ */
+
+/**
  * Concrete event rendering surface. `view` is the configured representation;
  * `surface` is where this segment is painted inside that representation.
  *

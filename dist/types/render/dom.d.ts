@@ -8,6 +8,15 @@
  */
 export type ContentResult = string | Node | null | undefined;
 export type CalendarView = "day" | "threeDays" | "week" | "resourceDay" | "resourceThreeDays" | "month" | "list";
+export type RendererState = {
+    events: import("../core/model.js").NormalizedEvent[];
+    now: import("temporal-polyfill").Temporal.ZonedDateTime;
+};
+export type CalendarRenderer = {
+    fragment: DocumentFragment;
+    update: (state: RendererState) => boolean;
+    dispose: () => void;
+};
 export type EventSurface = "timeGrid" | "allDay" | "month" | "list";
 export type EventContentInfo = {
     event: import("../core/model.js").NormalizedEvent;
@@ -134,6 +143,25 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * contract.
  *
  * @typedef {"day" | "threeDays" | "week" | "resourceDay" | "resourceThreeDays" | "month" | "list"} CalendarView
+ */
+/**
+ * Incremental state offered to an already rendered view. Structural inputs
+ * (dates, resources, options and backgrounds) still rebuild the renderer;
+ * `update` is the narrow same-structure event/render-instant seam.
+ *
+ * @typedef {object} RendererState
+ * @property {import("../core/model.js").NormalizedEvent[]} events
+ * @property {import("temporal-polyfill").Temporal.ZonedDateTime} now
+ */
+/**
+ * Common renderer ownership contract: one fragment to insert, one narrow
+ * in-place update seam, and one explicit teardown. `update` returns false
+ * when the renderer cannot represent the change incrementally.
+ *
+ * @typedef {object} CalendarRenderer
+ * @property {DocumentFragment} fragment
+ * @property {(state: RendererState) => boolean} update
+ * @property {() => void} dispose
  */
 /**
  * Concrete event rendering surface. `view` is the configured representation;
