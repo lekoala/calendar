@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 - 2026-12-11
 
 See [docs/MIGRATION-0.6.md](docs/MIGRATION-0.6.md) for the consumer-facing
 contract changes and adoption path.
