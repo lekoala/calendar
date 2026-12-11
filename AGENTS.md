@@ -27,8 +27,8 @@ Examples use fictitious generic resources and events.
 - A single-resource/solo time grid is first-class. Do not implement every solo view by routing through a resource renderer with one fake resource.
 - Resource scheduling is a dimension added by `resourceTimeGrid`, not the entire architecture.
 - Recurrence expansion is outside the core. The calendar consumes concrete occurrences for a visible range. RRULE support, if ever added, is an optional adapter/plugin concern.
-- Async event/background sources receive visible `start`, `end`, selected `resourceIds`, and an `AbortSignal`. Stale requests MUST NOT overwrite newer state.
-- Search is outside the core. Provide navigation primitives (`gotoDate`, `scrollToTime`, `getEventById`, future `revealEvent`) so applications can implement search.
+- Async data sources receive visible `start`, `end`, selected `resourceIds`, and an `AbortSignal`. Stale requests MUST NOT overwrite newer state.
+- Search is outside the core. Provide navigation and reveal primitives (`gotoDate`, `scrollToTime`, `getEventById`, `revealEvent`, `reveal`) so applications can implement search.
 - Persistence and auth are outside the core. No built-in REST language, Bearer token handling, refresh token logic, WebSocket client or backend-specific endpoint map.
 - Realtime transport is outside the core. Incremental mutations (`addEvent`, `updateEvent`, `removeEvent`) and `refetchEvents` are core APIs.
 - Application forms/modals are outside the core. `eventclick`, `select`, context-menu and mutation events expose intent; applications own dialogs/workflows.
@@ -36,7 +36,7 @@ Examples use fictitious generic resources and events.
 - Virtualization is not a v0.x goal. Do not add it pre-emptively.
 - Resource hierarchy/grouping is allowed as a future extension, but must not force a tree-grid architecture on the first implementation.
 - CSS is normal author CSS with custom properties and semantic classes. Avoid inline styling except calculated geometry (`top`, `height`, overlap `left/width`, transforms where needed).
-- The core should not own application toolbars, sidebars, command launchers, status bars or mini-calendars. They can live in the same package later as optional generic components, but remain composition peers.
+- The core should not own application toolbars, sidebars, command launchers, status bars or mini-calendars. They remain external composition peers; mini-month rendering belongs to the existing date-picker primitive rather than a second calendar component.
 
 ## Internal state
 
@@ -47,6 +47,24 @@ Keep platform lifecycle entry points (`connectedCallback`, `disconnectedCallback
 Cross-module seams (for example element → renderer) must not reach into private state: inject narrow, explicit callbacks instead.
 
 Do not introduce underscore-prefixed members as a visibility convention, and do not build subclassing contracts around internals. If extension becomes a supported use case, expose an explicit public hook/API.
+
+## State authority and supported mutations
+
+Canonical state is owned by the element. Objects returned by getters or passed to hooks/events are read-only by contract, including their `classNames` and `extendedProps` containers, even though collection getters copy their array. Mutating one of those objects is unsupported. Supported writes are the documented public APIs: collection setters, `setData()`, `addEvent()`, `updateEvent()`, `removeEvent()`, `moveEvent()` and `resizeEvent()`.
+
+Every supported event write creates a fresh canonical object, including an optimistic revert. Identity therefore represents a write: do not add parallel ticket/clock mechanisms when object identity already carries the invariant.
+
+The DOM is a renderer-owned projection, even in Light DOM. Documented `data-*` attributes are public read-only integration seams; node structure, parentage, geometry and private focus keys are not API. Content hooks own content customization inside their assigned nodes.
+
+## Commits, events and asynchronous work
+
+Move/resize commits are synchronous. They must not wait for server persistence inside the component. Events fall into intentions (`select`, clicks, external drops), optimistic mutations (`eventmove`, `eventresize`) and notifications (`datechange`, `viewchange`, `render`, `loading`). Do not add parallel before/after event families when `interactionPolicy` plus the existing events already express the decision.
+
+Async sources are invalidable and publish atomically. Prefer one combined `source` returning partial `{ events, backgrounds, resources }` snapshots over adding parallel source channels. Resources returned by that source must not invalidate the request that produced them; application filter criteria live outside the core and trigger explicit refetches.
+
+Disconnect is teardown for interaction sessions, timers, observers and post-render work. Configuration, date/view and canonical collections survive reconnection. Any compatibility behavior that resumes async work must remain isolated and documented rather than becoming a general lifecycle pattern.
+
+Prefer removing unnecessary paths over adding guards for every unsupported state. Complexity needs a demonstrated supported scenario.
 
 ## Compatibility baseline
 
@@ -156,10 +174,14 @@ Do not add dozens of hooks before use cases require them.
 Canonical source shape:
 
 ```js
-async ({ start, end, resourceIds, signal, calendar }) => Event[]
+async ({ start, end, resourceIds, signal, calendar }) => ({
+  events,
+  backgrounds, // optional
+  resources,   // optional
+})
 ```
 
-Separate `eventSource` and `backgroundSource` initially. Do not build a generic query language.
+Prefer this combined `source`. Legacy separate `eventSource` and `backgroundSource` callbacks remain only compatibility paths for genuinely separate endpoints. Do not build a generic query language or a third resource source.
 
 Source rules:
 

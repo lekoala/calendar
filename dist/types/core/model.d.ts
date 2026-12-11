@@ -12,10 +12,10 @@ export type CalendarEvent = {
     editable?: boolean;
     movable?: boolean;
     resizable?: boolean;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
-export type NormalizedEvent = Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent;
+export type NormalizedEvent = Readonly<Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent>;
 export type EventInput = {
     id?: unknown;
     title?: string;
@@ -26,8 +26,8 @@ export type EventInput = {
     editable?: boolean;
     movable?: boolean;
     resizable?: boolean;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
 export type CalendarResource = {
     id: string;
@@ -38,8 +38,8 @@ export type CalendarResource = {
      * id of the single-level visual group this resource belongs to
      */
     groupId?: string;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
 export type CalendarBackground = {
     id: string;
@@ -50,8 +50,8 @@ export type CalendarBackground = {
      * when true, boundaries are civil `Temporal.PlainDate`
      */
     allDay?: boolean;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
 /**
  * @typedef {object} CalendarEvent
@@ -64,11 +64,11 @@ export type CalendarBackground = {
  * @property {boolean} [editable]
  * @property {boolean} [movable]
  * @property {boolean} [resizable]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
- * @typedef {Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent} NormalizedEvent
+ * @typedef {Readonly<Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent>} NormalizedEvent
  */
 /**
  * Unvalidated input: sources and application code may pass partial or
@@ -84,8 +84,8 @@ export type CalendarBackground = {
  * @property {boolean} [editable]
  * @property {boolean} [movable]
  * @property {boolean} [resizable]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
  * @typedef {object} CalendarResource
@@ -94,8 +94,8 @@ export type CalendarBackground = {
  * @property {boolean} [selectable]
  * @property {boolean} [droppable]
  * @property {string} [groupId] id of the single-level visual group this resource belongs to
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
  * @typedef {object} CalendarBackground
@@ -104,8 +104,8 @@ export type CalendarBackground = {
  * @property {unknown} end
  * @property {string} [resourceId]
  * @property {boolean} [allDay] when true, boundaries are civil `Temporal.PlainDate`
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
  * Canonical boundary value for one event/background end. Timed ranges use
@@ -181,24 +181,6 @@ export declare function normalizeCollection<T extends {
  */
 export declare function normalizeEvent(event: EventInput): NormalizedEvent;
 /**
- * Structural equality over the three fields a move/resize commit owns.
- * Callers use it to check that a placement they applied is still the one in
- * state before undoing it.
- *
- * @param {{ start?: unknown, end?: unknown, resourceId?: string | null }} a
- * @param {{ start?: unknown, end?: unknown, resourceId?: string | null }} b
- * @returns {boolean}
- */
-export declare function sameRange(a: {
-    start?: unknown;
-    end?: unknown;
-    resourceId?: string | null;
-}, b: {
-    start?: unknown;
-    end?: unknown;
-    resourceId?: string | null;
-}): boolean;
-/**
  * @param {Partial<CalendarEvent>} event
  * @param {boolean} [calendarEditable]
  * @returns {boolean}
@@ -210,18 +192,18 @@ export declare function isMovable(event: Partial<CalendarEvent>, calendarEditabl
  * @returns {boolean}
  */
 export declare function isResizable(event: Partial<CalendarEvent>, calendarEditable?: boolean): boolean;
-export type NormalizedResource = Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource;
+export type NormalizedResource = Readonly<Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource>;
 export type ResourceInput = {
     id?: unknown;
     title?: string;
     selectable?: boolean;
     droppable?: boolean;
     groupId?: string;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
 /**
- * @typedef {Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource} NormalizedResource
+ * @typedef {Readonly<Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource>} NormalizedResource
  */
 /**
  * @typedef {object} ResourceInput
@@ -230,8 +212,8 @@ export type ResourceInput = {
  * @property {boolean} [selectable]
  * @property {boolean} [droppable]
  * @property {string} [groupId]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
  * @param {ResourceInput} resource
@@ -242,7 +224,7 @@ export type CalendarResourceGroup = {
     id: string;
     title?: string;
 };
-export type NormalizedResourceGroup = Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup;
+export type NormalizedResourceGroup = Readonly<Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup>;
 export type ResourceGroupInput = {
     id?: unknown;
     title?: string;
@@ -257,7 +239,7 @@ export type ResourceGroupInput = {
  * @property {string} [title]
  */
 /**
- * @typedef {Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup} NormalizedResourceGroup
+ * @typedef {Readonly<Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup>} NormalizedResourceGroup
  */
 /**
  * @typedef {object} ResourceGroupInput
@@ -269,18 +251,18 @@ export type ResourceGroupInput = {
  * @returns {NormalizedResourceGroup}
  */
 export declare function normalizeResourceGroup(resourceGroup: ResourceGroupInput): NormalizedResourceGroup;
-export type NormalizedBackground = Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground;
+export type NormalizedBackground = Readonly<Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground>;
 export type BackgroundInput = {
     id?: unknown;
     start?: unknown;
     end?: unknown;
     resourceId?: string | number | null;
     allDay?: boolean;
-    classNames?: string[];
-    extendedProps?: Record<string, unknown>;
+    classNames?: ReadonlyArray<string>;
+    extendedProps?: Readonly<Record<string, unknown>>;
 };
 /**
- * @typedef {Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground} NormalizedBackground
+ * @typedef {Readonly<Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground>} NormalizedBackground
  */
 /**
  * @typedef {object} BackgroundInput
@@ -289,8 +271,8 @@ export type BackgroundInput = {
  * @property {unknown} [end]
  * @property {string | number | null} [resourceId]
  * @property {boolean} [allDay]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 /**
  * @param {BackgroundInput} background

@@ -25,7 +25,7 @@ Examples:
 
 - consultants;
 - rooms;
-- doctors;
+- equipment;
 - vehicles.
 
 Core stress:
@@ -234,11 +234,11 @@ Nominal scenario (resource closed for one day):
    example notifying the affected people) — a *notification* batch, never a
    move batch.
 
-The current `batch()` API only coalesces rendering; it is not an atomic
-transaction. That is fine for this workflow: the application owns the queue
-and each placement is a completed action. A future bulk mutation API would
-need an explicit preflight, commit and rollback contract; nothing so far
-justifies it.
+There is no batch mutation transaction in the core: rendering is already
+coalesced by animation frame, and atomicity would be a different contract.
+That is fine for this workflow: the application owns the queue and each
+placement is a completed action. A future bulk mutation API would need an
+explicit preflight, commit and rollback contract; nothing so far justifies it.
 
 Variants:
 

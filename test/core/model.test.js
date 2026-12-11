@@ -10,7 +10,6 @@ import {
   normalizeRangeBound,
   normalizeResource,
   normalizeResourceGroup,
-  sameRange,
 } from "../../src/core/model.js";
 
 const TIMED = {
@@ -77,24 +76,6 @@ test("movable/resizable resolve through editable then calendar default", () => {
   assert.equal(isResizable({ resizable: false, editable: true }), false);
   assert.equal(isResizable({ editable: false }), false);
   assert.equal(isResizable({}, true), true);
-});
-
-test("sameRange compares the three fields an optimistic commit owns", () => {
-  const event = normalizeEvent({ id: "a", ...TIMED, resourceId: "r1" });
-  const same = normalizeEvent({ id: "b", ...TIMED, resourceId: "r1" });
-  assert.equal(sameRange(event, same), true);
-  assert.equal(sameRange(event, { ...same, resourceId: "r2" }), false);
-  assert.equal(sameRange(event, { ...same, end: same.start }), false);
-  // A missing resourceId reads as null, so both spellings agree.
-  const global = normalizeEvent({ id: "c", ...TIMED });
-  assert.equal(sameRange(global, { ...global, resourceId: null }), true);
-  // Civil and timed bounds never compare equal across types.
-  const allDay = normalizeEvent({ id: "d", allDay: true, start: "2026-09-03", end: "2026-09-04" });
-  assert.equal(sameRange(allDay, event), false);
-  assert.equal(
-    sameRange(allDay, normalizeEvent({ id: "e", allDay: true, start: "2026-09-03", end: "2026-09-04" })),
-    true,
-  );
 });
 
 test("normalizeResource applies generic defaults", () => {

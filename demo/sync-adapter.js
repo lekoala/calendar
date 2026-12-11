@@ -107,13 +107,12 @@ export function decideOnConflict({ local, remote }) {
  * @property {(event: unknown) => void} addEvent
  * @property {(event: unknown) => void} updateEvent
  * @property {(id: string | number) => void} removeEvent
- * @property {(fn: () => void) => void} batch
  */
 
 /**
  * Apply one inbound realtime message through the calendar mutation API.
  * Unknown message types report `false` so the caller can log them instead of
- * crashing the stream. Remote updates inside one message batch together.
+ * crashing the stream.
  *
  * @param {CalendarMutations} calendar subset of the calendar mutation API
  * @param {{ type: string, event?: { id: string }, id?: string | number }} message
@@ -121,16 +120,16 @@ export function decideOnConflict({ local, remote }) {
  */
 export function applyRemoteUpdate(calendar, message) {
   if (message.type === "created" && message.event) {
-    calendar.batch(() => calendar.addEvent(message.event));
+    calendar.addEvent(message.event);
     return true;
   }
   if (message.type === "updated" && message.event) {
-    calendar.batch(() => calendar.updateEvent(message.event));
+    calendar.updateEvent(message.event);
     return true;
   }
   if (message.type === "deleted" && message.id != null) {
     const id = message.id;
-    calendar.batch(() => calendar.removeEvent(id));
+    calendar.removeEvent(id);
     return true;
   }
   return false;

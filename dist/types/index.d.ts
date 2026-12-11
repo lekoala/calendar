@@ -2,9 +2,12 @@ import { CalendarViewElement, dates } from "./calendar-view.js";
 import { DEFAULT_LABELS, formatLabel, resolveLabels } from "./core/labels.js";
 import { queryOverlaps, rangesOverlap } from "./core/overlaps.js";
 export type CalendarConfig = import("./calendar-view.js").CalendarConfig;
+export type CalendarData = import("./calendar-view.js").CalendarData;
 export type ExternalDropMeta = import("./calendar-view.js").ExternalDropMeta;
 export type InteractionPolicyInput = import("./calendar-view.js").InteractionPolicyInput;
 export type InteractionPolicyTarget = import("./calendar-view.js").InteractionPolicyTarget;
+export type CalendarView = import("./render/dom.js").CalendarView;
+export type EventSurface = import("./render/dom.js").EventSurface;
 export type ContentResult = import("./render/dom.js").ContentResult;
 export type EventContentInfo = import("./render/dom.js").EventContentInfo;
 export type DayHeaderContentInfo = import("./render/dom.js").DayHeaderContentInfo;
@@ -20,9 +23,12 @@ export type BackgroundContentInfo = import("./render/dom.js").BackgroundContentI
  * reaching into a subpath the exports map does not expose.
  *
  * @typedef {import("./calendar-view.js").CalendarConfig} CalendarConfig
+ * @typedef {import("./calendar-view.js").CalendarData} CalendarData
  * @typedef {import("./calendar-view.js").ExternalDropMeta} ExternalDropMeta
  * @typedef {import("./calendar-view.js").InteractionPolicyInput} InteractionPolicyInput
  * @typedef {import("./calendar-view.js").InteractionPolicyTarget} InteractionPolicyTarget
+ * @typedef {import("./render/dom.js").CalendarView} CalendarView
+ * @typedef {import("./render/dom.js").EventSurface} EventSurface
  * @typedef {import("./render/dom.js").ContentResult} ContentResult
  * @typedef {import("./render/dom.js").EventContentInfo} EventContentInfo
  * @typedef {import("./render/dom.js").DayHeaderContentInfo} DayHeaderContentInfo

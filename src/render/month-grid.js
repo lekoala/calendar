@@ -18,6 +18,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  * @param {object} input
  * @param {Temporal.PlainDate[][]} input.weeks
  * @param {number} input.month anchor month number (1-12) for outside detection
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {object} input.options
  * @param {string} [input.options.timeZone]
@@ -42,6 +43,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
 export function renderMonthGrid({
   weeks,
   month,
+  view,
   events,
   options,
   now,
@@ -120,6 +122,8 @@ export function renderMonthGrid({
             date,
             resource: null,
             temporalState: state,
+            view,
+            surface: "month",
             element: chip,
           });
           if (!applyContent(chip, content)) chip.textContent = event.title ?? labels.untitledEvent;
@@ -154,7 +158,7 @@ export function renderMonthGrid({
           button.type = "button";
           button.className = "cv-month-more";
           button.dataset.date = date.toString();
-          const content = moreLinkContent?.({ date, events: dayEvents, hidden, element: button });
+          const content = moreLinkContent?.({ date, events: dayEvents, hidden, view, element: button });
           if (!applyContent(button, content)) button.textContent = formatLabel(labels.more, { hidden });
           // The application decides what "show the rest" means: a popover, a
           // day view, a raised chip limit. The core only reports the intent.

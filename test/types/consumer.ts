@@ -1,7 +1,10 @@
 import type { Temporal } from "temporal-polyfill";
 import type {
   CalendarConfig,
+  CalendarData,
+  CalendarView,
   EventContentInfo,
+  EventSurface,
   InteractionPolicyInput,
   SlotLabelContentInfo,
 } from "../../dist/types/index.js";
@@ -30,6 +33,26 @@ element.configure({
     input.action === "move" ? true : `refused: ${input.target.date.toString()}`,
 });
 
+element.configure({
+  source: async ({ start, end, resourceIds, signal }): Promise<CalendarData> => {
+    void start;
+    void end;
+    void resourceIds;
+    void signal;
+    return { events: [], backgrounds: [], resources: [] };
+  },
+});
+element.setData({ events: [], backgrounds: [], resources: [] });
+
+const hookView: CalendarView = "resourceThreeDays";
+const hookSurface: EventSurface = "timeGrid";
+void hookView;
+void hookSurface;
+
+// Mixing source kinds is rejected at runtime; the object type itself remains a bag of optional keys.
+const mixedSources: CalendarConfig = { source: async () => ({}), eventSource: async () => [] };
+void mixedSources;
+
 // Misspelled option keys and unknown hook info properties are compile errors.
 // @ts-expect-error pxPerMinutez is not a CalendarConfig key
 element.configure({ pxPerMinutez: 2 });
@@ -47,6 +70,17 @@ element.today();
 void element.scrollToTime("10:00");
 void element.getVisibleRange();
 void element.getEventById("event-1");
+const canonicalEvent = element.getEventById("event-1");
+if (canonicalEvent) {
+  // @ts-expect-error canonical event objects are read-only
+  canonicalEvent.title = "Not a supported mutation";
+  // @ts-expect-error canonical class name arrays are read-only
+  canonicalEvent.classNames.push("not-a-supported-mutation");
+  // @ts-expect-error canonical metadata objects are read-only
+  canonicalEvent.extendedProps.kind = "not-a-supported-mutation";
+  // A canonical object remains valid input for a supported write.
+  element.updateEvent(canonicalEvent);
+}
 
 const created = element.addEvent({
   id: "event-1",
@@ -59,13 +93,14 @@ void created;
 void element.moveEvent("event-1", { resourceId: "resource-a" });
 void element.resizeEvent("event-1", {});
 void element.removeEvent("event-1");
-element.batch(() => {
-  element.resources = [{ id: "resource-a", title: "Resource A" }];
-});
+element.resources = [{ id: "resource-a", title: "Resource A" }];
 void element.refetchEvents();
 
 const anchor = dates.toPlainDate("2026-09-03");
 void dates.startOfWeek(anchor);
+void dates.getViewRange(anchor, "week", { hiddenDays: [6, 7] });
+void dates.getVisibleDates(anchor, "day", { dayCount: 3 });
+void dates.stepAnchor(anchor, "month", 1);
 const weeks: ReturnType<typeof dates.getMonthWeeks> = dates.getMonthWeeks(anchor);
 void weeks[0]?.[0]?.toString();
 
@@ -73,6 +108,7 @@ void weeks[0]?.[0]?.toString();
 const labelInfo: SlotLabelContentInfo = {
   time: null,
   minutes: 1440,
+  view: "week",
   element: document.createElement("div"),
 };
 void labelInfo;
@@ -81,6 +117,9 @@ void labelInfo;
 void CalendarViewElement.dates.getMonthWeeks(anchor, { firstDay: 1 });
 void CalendarViewElement.dates.startOfWeek(anchor);
 void CalendarViewElement.dates.toPlainDate("2026-09-03");
+void CalendarViewElement.dates.getViewRange(anchor, "week");
+void CalendarViewElement.dates.getVisibleDates(anchor, "week");
+void CalendarViewElement.dates.stepAnchor(anchor, "week", -1);
 
 defineCalendarView();
 customElements.define("app-calendar-view", class extends CalendarViewElement {});

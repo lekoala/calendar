@@ -4276,18 +4276,6 @@
   function normalizeEvent(event) {
     return normalizeRangeItem(event, "Event");
   }
-  function sameBound(a, b) {
-    if (a === b)
-      return true;
-    if (a instanceof Temporal2.ZonedDateTime && b instanceof Temporal2.ZonedDateTime)
-      return a.equals(b);
-    if (a instanceof Temporal2.PlainDate && b instanceof Temporal2.PlainDate)
-      return a.equals(b);
-    return false;
-  }
-  function sameRange(a, b) {
-    return sameBound(a.start, b.start) && sameBound(a.end, b.end) && (a.resourceId ?? null) === (b.resourceId ?? null);
-  }
   function isMovable(event, calendarEditable) {
     return event.movable ?? event.editable ?? calendarEditable ?? true;
   }
@@ -4502,6 +4490,7 @@
   // src/render/list.js
   function renderList({
     dates,
+    view,
     events,
     backgrounds,
     options,
@@ -4523,14 +4512,14 @@
       group.dataset.date = date.toString();
       const header = document.createElement("header");
       header.className = "cv-list-day-header";
-      const headerContent = dayHeaderContent?.({ date, resource: null, element: header });
+      const headerContent = dayHeaderContent?.({ date, resource: null, view, element: header });
       if (!applyContent(header, headerContent))
         header.textContent = formatDayHeader(date, locale);
       group.append(header);
       const rows = listDayRows({ date, events, backgrounds, timeZone });
       for (const row of rows) {
         if (row.kind === "background") {
-          group.append(renderBackgroundRow(row, date, labels, backgroundContent));
+          group.append(renderBackgroundRow(row, date, labels, backgroundContent, view));
           continue;
         }
         const event = row.item;
@@ -4542,7 +4531,15 @@
         const state = temporalState(event.start, event.end, renderNow, timeZone);
         item.dataset.temporalState = state;
         item.setAttribute("aria-label", describeEvent(event, timeZone, labels.untitledEvent));
-        const content = eventContent?.({ event, date, resource: null, temporalState: state, element: item });
+        const content = eventContent?.({
+          event,
+          date,
+          resource: null,
+          temporalState: state,
+          view,
+          surface: "list",
+          element: item
+        });
         if (!applyContent(item, content)) {
           const title = event.title ?? labels.untitledEvent;
           item.textContent = event.start instanceof Temporal2.PlainDate ? title : `${formatClock(wallMinutes(instantRangeOf(event.start, event.end, timeZone).start))} ${title}`;
@@ -4563,7 +4560,7 @@
     fragment.append(root);
     return fragment;
   }
-  function renderBackgroundRow(row, date, labels, backgroundContent) {
+  function renderBackgroundRow(row, date, labels, backgroundContent, view) {
     const background = row.item;
     const element = document.createElement("div");
     element.className = ["cv-list-background", ...background.classNames ?? []].join(" ");
@@ -4574,6 +4571,7 @@
       start: row.start,
       end: row.end,
       allDay: row.allDay,
+      view,
       element
     });
     if (!applyContent(element, content))
@@ -4596,6 +4594,7 @@
   function renderMonthGrid({
     weeks,
     month,
+    view,
     events,
     options,
     now,
@@ -4661,6 +4660,8 @@
               date,
               resource: null,
               temporalState: state,
+              view,
+              surface: "month",
               element: chip
             });
             if (!applyContent(chip, content))
@@ -4689,7 +4690,7 @@
             button.type = "button";
             button.className = "cv-month-more";
             button.dataset.date = date.toString();
-            const content = moreLinkContent?.({ date, events: dayEvents, hidden, element: button });
+            const content = moreLinkContent?.({ date, events: dayEvents, hidden, view, element: button });
             if (!applyContent(button, content))
               button.textContent = formatLabel(labels.more, { hidden });
             button.addEventListener("click", (nativeEvent) => {
@@ -5051,6 +5052,7 @@
     gridTemplate,
     host,
     eventContent,
+    view,
     stateOf,
     interaction,
     columnIndexAtX,
@@ -5388,6 +5390,8 @@
           date: column.date,
           resource: column.resource,
           temporalState: barState,
+          view,
+          surface: "allDay",
           element: bar
         });
         if (!applyContent(bar, content))
@@ -5978,7 +5982,7 @@
           header.className = "cv-group-header";
           header.dataset.groupId = group.id;
           header.style.gridColumn = `span ${Math.max(1, section.resources.length * dates.length)}`;
-          const custom = resourceGroupContent?.({ group, resources: section.resources, element: header });
+          const custom = resourceGroupContent?.({ group, resources: section.resources, view, element: header });
           if (!applyContent(header, custom))
             header.textContent = group.title ?? group.id;
           groupRow.append(header);
@@ -5997,7 +6001,7 @@
         header.className = "cv-resource-header";
         header.dataset.resourceId = resource.id;
         header.style.gridColumn = `span ${Math.max(1, dates.length)}`;
-        const custom = resourceHeaderContent?.({ resource, dates, element: header });
+        const custom = resourceHeaderContent?.({ resource, dates, view, element: header });
         if (!applyContent(header, custom))
           header.textContent = resource.title ?? resource.id;
         resourceRow.append(header);
@@ -6129,6 +6133,7 @@
           minute: Math.floor(minute % 60)
         }),
         minutes: minute,
+        view,
         element: label
       });
       if (!applyContent(label, content))
@@ -6155,6 +6160,7 @@
       gridTemplate,
       host,
       eventContent,
+      view,
       stateOf,
       interaction,
       columnIndexAtX,
@@ -6172,6 +6178,7 @@
       const content = dayHeaderContent?.({
         date: column.date,
         resource: column.resource,
+        view,
         element: header
       });
       if (!applyContent(header, content))
@@ -6235,6 +6242,8 @@
         date: column.date,
         resource: column.resource,
         temporalState: nodeState,
+        view,
+        surface: "timeGrid",
         element: node
       });
       if (!applyContent(node, content))
@@ -7067,7 +7076,7 @@
 
   // src/calendar-view.js
   function sameSourceScope(a, b) {
-    return a.eventSource === b.eventSource && a.backgroundSource === b.backgroundSource && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
+    return a.source === b.source && a.eventSource === b.eventSource && a.backgroundSource === b.backgroundSource && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
   }
   function requirePositiveNumber(name, value) {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -7161,6 +7170,7 @@
       throw new TypeError("configure: labels must be an object");
     }
     const callables = [
+      "source",
       "eventSource",
       "backgroundSource",
       "eventContent",
@@ -7198,14 +7208,12 @@
     }
     return toZonedDateTime(start, timeZone).toPlainDate();
   }
-  var dates = { getMonthWeeks, startOfWeek, toPlainDate };
+  var dates = { getMonthWeeks, startOfWeek, toPlainDate, getViewRange, getVisibleDates, stepAnchor };
 
   class CalendarViewElement extends HTMLElement {
     static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];
     static dates = dates;
     #events = [];
-    #placementTickets = new Map;
-    #placementTicketSource = 0;
     #resources = [];
     #resourceGroups = [];
     #backgrounds = [];
@@ -7223,7 +7231,6 @@
     #stopHeaderObservation = null;
     #warnedDate = null;
     #warnedView = null;
-    #batchDepth = 0;
     #renderQueued = false;
     #replaceRender = false;
     #updateMonth = null;
@@ -7239,6 +7246,8 @@
     #revealTimer = null;
     connectedCallback() {
       this.classList.add("calendar-view");
+      for (const [element, entry] of this.#externalDrops)
+        this.#attachExternalDrop(element, entry);
       if (!this.hasAttribute("date"))
         this.#reflectImplicitDate();
       this.#queueRender();
@@ -7259,6 +7268,8 @@
       this.#cancelExternalPointer?.();
       this.#clearExternalDrag();
       this.#externalDropTarget = null;
+      for (const [element, entry] of this.#externalDrops)
+        this.#detachExternalDrop(element, entry);
       if (this.#sourceRequest)
         this.#refetchOnReconnect = true;
       this.#cancelSourceRequest();
@@ -7292,8 +7303,12 @@
     }
     configure(options = {}) {
       validateConfigOptions(options);
+      const nextConfig = { ...this.#config, ...options };
+      if (nextConfig.source != null && (nextConfig.eventSource != null || nextConfig.backgroundSource != null)) {
+        throw new TypeError("configure: source cannot be combined with eventSource or backgroundSource");
+      }
       const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
-      this.#config = { ...this.#config, ...options };
+      this.#config = nextConfig;
       if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
         this.#reflectImplicitDate();
       }
@@ -7336,18 +7351,13 @@
       return [...this.#events];
     }
     set events(value) {
-      const next = normalizeCollection(value ?? [], normalizeEvent, "Event");
-      this.#placementTickets.clear();
-      this.#events = next;
-      this.#queueRender();
+      this.#publishData({ events: value ?? [] });
     }
     get resources() {
       return [...this.#resources];
     }
     set resources(value) {
-      this.#resources = normalizeCollection(value ?? [], normalizeResource, "Resource");
-      this.#invalidateSourceScope();
-      this.#queueRender();
+      this.#publishData({ resources: value ?? [] });
     }
     get resourceGroups() {
       return [...this.#resourceGroups];
@@ -7362,7 +7372,32 @@
       return [...this.#backgrounds];
     }
     set backgrounds(value) {
-      this.#backgrounds = normalizeCollection(value ?? [], normalizeBackground, "Background");
+      this.#publishData({ backgrounds: value ?? [] });
+    }
+    setData(data) {
+      this.#publishData(data, { invalidateResources: true });
+      return this;
+    }
+    #publishData(data, { invalidateResources = true } = {}) {
+      if (data == null || typeof data !== "object" || Array.isArray(data)) {
+        throw new TypeError("Calendar data must be an object");
+      }
+      const record = data;
+      const has = (name) => Object.hasOwn(record, name);
+      const nextEvents = has("events") ? normalizeCollection(record.events, normalizeEvent, "Event") : null;
+      const nextBackgrounds = has("backgrounds") ? normalizeCollection(record.backgrounds, normalizeBackground, "Background") : null;
+      const nextResources = has("resources") ? normalizeCollection(record.resources, normalizeResource, "Resource") : null;
+      if (!nextEvents && !nextBackgrounds && !nextResources)
+        return;
+      if (nextEvents)
+        this.#events = nextEvents;
+      if (nextBackgrounds)
+        this.#backgrounds = nextBackgrounds;
+      if (nextResources) {
+        this.#resources = nextResources;
+        if (invalidateResources)
+          this.#invalidateSourceScope();
+      }
       this.#queueRender();
     }
     setView(view) {
@@ -7603,11 +7638,6 @@
       const now = Temporal2.Now.zonedDateTimeISO(timeZone);
       return normalizePolicyDecision(policy({ action, event, target, context, now }));
     }
-    #stampPlacement(id) {
-      const ticket = ++this.#placementTicketSource;
-      this.#placementTickets.set(String(id), ticket);
-      return ticket;
-    }
     #commitEventMutation({ event, previous, current, name, nativeEvent }) {
       const id = event.id;
       const before = this.getEventById(id);
@@ -7632,18 +7662,24 @@
         return null;
       const restored = { start: before.start, end: before.end, resourceId: before.resourceId ?? null };
       const apply = (state) => {
-        this.#events = this.#events.map((item) => item.id === id ? { ...item, ...state } : item);
+        let written = null;
+        this.#events = this.#events.map((item) => {
+          if (item.id !== id)
+            return item;
+          written = { ...item, ...state };
+          return written;
+        });
         this.#queueRender();
+        return written;
       };
-      const ticket = this.#stampPlacement(id);
-      apply(optimistic);
+      const committed = apply(optimistic);
       let reverted = false;
       const revert = () => {
         if (reverted)
           return;
         reverted = true;
         const live = this.getEventById(id);
-        if (!live || this.#placementTickets.get(String(id)) !== ticket || !sameRange(live, optimistic))
+        if (!live || live !== committed)
           return;
         apply(restored);
       };
@@ -7698,7 +7734,6 @@
       if (this.#events.some((item) => item.id === normalized.id)) {
         throw new TypeError(`Duplicate Event id "${normalized.id}"`);
       }
-      this.#stampPlacement(normalized.id);
       this.#events = [...this.#events, normalized];
       this.#queueRender();
       return normalized;
@@ -7723,7 +7758,6 @@
         merged[key] = source[key];
       merged.id = id;
       const next = merged;
-      this.#stampPlacement(id);
       this.#events = this.#events.map((item, i) => i === index ? next : item);
       this.#queueRender("events-updated");
       return next;
@@ -7733,23 +7767,36 @@
       const next = this.#events.filter((event) => event.id !== key);
       if (next.length === this.#events.length)
         return false;
-      this.#stampPlacement(key);
       this.#events = next;
       this.#queueRender();
       return true;
     }
+    #attachExternalDrop(element, entry) {
+      element.draggable = true;
+      element.addEventListener("dragstart", entry.onStart);
+      element.addEventListener("dragend", entry.onEnd);
+      element.addEventListener("pointerdown", entry.onPointerDown);
+      element.addEventListener("click", entry.onClick, true);
+    }
+    #detachExternalDrop(element, entry) {
+      element.removeEventListener("dragstart", entry.onStart);
+      element.removeEventListener("dragend", entry.onEnd);
+      element.removeEventListener("pointerdown", entry.onPointerDown);
+      element.removeEventListener("click", entry.onClick, true);
+      element.draggable = entry.wasDraggable;
+    }
     addExternalDrop(element, payload, meta = {}) {
       if (this.#externalDrops.has(element))
         return this;
-      element.draggable = true;
-      const entry = { payload, meta };
+      const session = { payload, meta };
+      const wasDraggable = element.draggable;
       const onStart = (event) => {
         if (this.#cancelExternalPointer) {
           event.preventDefault();
           return;
         }
         this.#clearExternalDrag();
-        this.#dragExternal = entry;
+        this.#dragExternal = session;
         event.dataTransfer?.setData("text/plain", String(payload ?? ""));
         if (event.dataTransfer)
           event.dataTransfer.effectAllowed = "copy";
@@ -7757,7 +7804,7 @@
       const onEnd = () => {
         this.#clearExternalDrag();
       };
-      const onPointerDown = (event) => this.#startExternalPointer(element, entry, event);
+      const onPointerDown = (event) => this.#startExternalPointer(element, session, event);
       const onClick = (event) => {
         if (!this.#suppressExternalClick || event.detail === 0)
           return;
@@ -7765,22 +7812,17 @@
         event.preventDefault();
         event.stopImmediatePropagation();
       };
-      element.addEventListener("dragstart", onStart);
-      element.addEventListener("dragend", onEnd);
-      element.addEventListener("pointerdown", onPointerDown);
-      element.addEventListener("click", onClick, true);
-      this.#externalDrops.set(element, { ...entry, onStart, onEnd, onPointerDown, onClick });
+      const entry = { ...session, wasDraggable, onStart, onEnd, onPointerDown, onClick };
+      this.#externalDrops.set(element, entry);
+      if (this.isConnected)
+        this.#attachExternalDrop(element, entry);
       return this;
     }
     removeExternalDrop(element) {
       const entry = this.#externalDrops.get(element);
       if (!entry)
         return false;
-      element.removeEventListener("dragstart", entry.onStart);
-      element.removeEventListener("dragend", entry.onEnd);
-      element.removeEventListener("pointerdown", entry.onPointerDown);
-      element.removeEventListener("click", entry.onClick, true);
-      element.draggable = false;
+      this.#detachExternalDrop(element, entry);
       this.#externalDrops.delete(element);
       if (this.#externalPointerSource === element)
         this.#cancelExternalPointer?.();
@@ -7875,21 +7917,12 @@
       element.addEventListener("lostpointercapture", cancel);
       element.ownerDocument.addEventListener("keydown", key, true);
     }
-    batch(callback) {
-      this.#batchDepth += 1;
-      try {
-        return callback();
-      } finally {
-        this.#batchDepth -= 1;
-        if (this.#batchDepth === 0)
-          this.#queueRender();
-      }
-    }
     #sourceScope() {
       return {
         ...this.getVisibleRange(),
         resourceIds: this.#resources.map((resource) => resource.id),
         timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
+        source: this.#config.source,
         eventSource: this.#config.eventSource,
         backgroundSource: this.#config.backgroundSource
       };
@@ -7908,8 +7941,8 @@
         this.#announceLoading(false);
     }
     async refetchEvents() {
-      const { eventSource, backgroundSource } = this.#config;
-      if (!eventSource && !backgroundSource) {
+      const { source, eventSource, backgroundSource } = this.#config;
+      if (!source && !eventSource && !backgroundSource) {
         this.#cancelSourceRequest();
         return;
       }
@@ -7928,26 +7961,32 @@
       if (this.#sourceRequest !== request)
         return;
       let cancel = () => {};
+      const canceledToken = Symbol("source request canceled");
       const canceled = new Promise((resolve) => {
-        cancel = () => resolve(null);
+        cancel = () => resolve(canceledToken);
       });
       controller.signal.addEventListener("abort", cancel, { once: true });
-      const load = async (source) => source?.(context) ?? null;
+      const loadLegacy = async (sourceFn) => sourceFn?.(context) ?? null;
       try {
-        const result = await Promise.race([canceled, Promise.all([load(eventSource), load(backgroundSource)])]);
-        if (result === null || this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope())) {
+        const result = await Promise.race([
+          canceled,
+          source ? source(context) : Promise.all([loadLegacy(eventSource), loadLegacy(backgroundSource)])
+        ]);
+        if (result === canceledToken || this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope())) {
           return;
         }
-        const [events, backgrounds] = result;
-        const nextEvents = eventSource ? normalizeCollection(events, normalizeEvent, "Event") : null;
-        const nextBackgrounds = backgroundSource ? normalizeCollection(backgrounds, normalizeBackground, "Background") : null;
-        if (nextEvents) {
-          this.#placementTickets.clear();
-          this.#events = nextEvents;
+        if (source) {
+          this.#publishData(result, { invalidateResources: false });
+        } else {
+          const [events, backgrounds] = result;
+          const data = {};
+          if (eventSource)
+            data.events = events;
+          if (backgroundSource) {
+            data.backgrounds = backgrounds;
+          }
+          this.#publishData(data);
         }
-        if (nextBackgrounds)
-          this.#backgrounds = nextBackgrounds;
-        this.#queueRender();
       } catch (error) {
         if (this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope()))
           return;
@@ -7968,7 +8007,7 @@
       this.#interactionRevision += 1;
       if (reason !== "events-updated")
         this.#replaceRender = true;
-      if (this.#batchDepth || this.#renderQueued)
+      if (this.#renderQueued)
         return;
       this.#renderQueued = true;
       requestAnimationFrame(() => {
@@ -8095,6 +8134,7 @@
           const month = renderMonthGrid({
             weeks,
             month: this.date.month,
+            view: this.view,
             events: this.#events,
             options,
             now,
@@ -8108,6 +8148,7 @@
         } else if (renderer === "list") {
           scroller.append(renderList({
             dates: dates2,
+            view: this.view,
             events: this.#events,
             backgrounds: listedBackgrounds(this.#backgrounds, this.#config.listBackgrounds),
             options,
@@ -8166,7 +8207,6 @@
         const target = [...this.querySelectorAll("[data-focus-key]")].find((node) => node.dataset.focusKey === focusKey);
         target?.focus({ preventScroll: true });
       }
-      emitCalendarEvent(this, "calendar:render", { view: this.view, dates: dates2, resources, partial });
       const pending = this.#afterRenderQueue;
       this.#afterRenderQueue = [];
       for (const entry of pending)
@@ -8188,6 +8228,7 @@
           }, delay);
         }
       }
+      emitCalendarEvent(this, "calendar:render", { view: this.view, dates: dates2, resources, partial });
     }
   }
 

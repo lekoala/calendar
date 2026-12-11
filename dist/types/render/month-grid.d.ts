@@ -12,6 +12,7 @@ import { Temporal } from "temporal-polyfill";
  * @param {object} input
  * @param {Temporal.PlainDate[][]} input.weeks
  * @param {number} input.month anchor month number (1-12) for outside detection
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {object} input.options
  * @param {string} [input.options.timeZone]
@@ -33,9 +34,10 @@ import { Temporal } from "temporal-polyfill";
  * }) => import("../core/policy.js").PolicyDecision} [input.checkInteraction] synchronous policy gate for the day selection
  * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => void }}
  */
-export declare function renderMonthGrid({ weeks, month, events, options, now, eventContent, moreLinkContent, getRangeContext, checkInteraction, }: {
+export declare function renderMonthGrid({ weeks, month, view, events, options, now, eventContent, moreLinkContent, getRangeContext, checkInteraction, }: {
     weeks: Temporal.PlainDate[][];
     month: number;
+    view: import("./dom.js").CalendarView;
     events: import("../core/model.js").NormalizedEvent[];
     options: {
         timeZone?: string;

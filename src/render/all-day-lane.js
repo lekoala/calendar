@@ -26,6 +26,7 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @param {string} input.gridTemplate
  * @param {import("./time-grid.js").TimeGridHost} input.host
  * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {(event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState} input.stateOf
  * @param {{ suppressClick: boolean, longPressConsumed: boolean }} input.interaction
  * @param {(clientX: number) => number} input.columnIndexAtX
@@ -43,6 +44,7 @@ export function createAllDayLane({
   gridTemplate,
   host,
   eventContent,
+  view,
   stateOf,
   interaction,
   columnIndexAtX,
@@ -473,6 +475,8 @@ export function createAllDayLane({
         date: column.date,
         resource: column.resource,
         temporalState: barState,
+        view,
+        surface: "allDay",
         element: bar,
       });
       if (!applyContent(bar, content)) bar.textContent = event.title ?? labels.untitledEvent;

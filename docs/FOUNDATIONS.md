@@ -67,7 +67,11 @@ Do not force the resource layer into the common solo case.
 The main data boundary is:
 
 ```js
-async ({ start, end, resourceIds, signal }) => events
+async ({ start, end, resourceIds, signal }) => ({
+  events,
+  backgrounds, // optional
+  resources,   // optional
+})
 ```
 
 The amount of loaded data should track what can actually be useful on screen.

@@ -2,8 +2,41 @@
 
 ## Unreleased
 
+See [docs/MIGRATION-0.6.md](docs/MIGRATION-0.6.md) for the consumer-facing
+contract changes and adoption path.
+
+### Added
+
+* A combined range-scoped `source({ start, end, resourceIds, signal })` can
+  return `{ events, backgrounds, resources }` as one coherent snapshot. Every
+  present collection is normalized before any state publishes; absent
+  properties stay untouched, empty arrays clear, and invalid present
+  collections produce one load error with no partial publication. Resources
+  returned by the source do not invalidate the request that produced them.
+  Legacy `eventSource`/`backgroundSource` remain supported for separate
+  endpoints, mutually exclusive with `source`.
+* `setData({ events, backgrounds, resources })` exposes the same atomic
+  publication path for synchronous application-owned snapshots.
+* `dates.getViewRange()`, `dates.getVisibleDates()` and `dates.stepAnchor()`
+  expose the public civil navigation derivation, with shared JSON conformance
+  fixtures in `test/fixtures/date-navigation.json`.
+* Every content hook receives the configured `view`; `eventContent` also
+  receives the concrete event rendering `surface` (`timeGrid`, `allDay`,
+  `month` or `list`). Public `CalendarView` and `EventSurface` types are
+  exported from the package root.
+* The generated DOM contract is documented: selected `data-*` attributes are
+  public read-only integration seams, while structure, geometry and private
+  keys remain renderer-owned.
+
 ### Breaking changes
 
+* `batch()` is removed. Rendering was already coalesced by animation frame;
+  call the same synchronous mutations directly.
+* Canonical events, backgrounds and resources are read-only in the public
+  type contract, including their `classNames` and `extendedProps` containers.
+  Mutating objects returned by the calendar was never a supported write path
+  and now fails type checking; use `updateEvent()`, collection replacement or
+  `setData()`.
 * The never-consumed `slot-duration` attribute (and its internal option) is
   removed. Grid hour lines were always fixed at 60-minute steps; use
   `slotLabelInterval` for label density and `snapDuration` for snapping.
@@ -34,13 +67,31 @@
 * Assigning `calendar.date` an unparseable value now throws synchronously
   instead of producing an unhandled rejection from `gotoDate()`.
 
+### Changed
+
+* `calendar:render` now fires after internal post-insertion work (focus
+  restoration, announcements and aging timers), making it a render-completion
+  notification rather than a hook inside renderer cleanup.
+* Optimistic mutation reverts use canonical object identity instead of a
+  parallel placement-ticket mechanism. Every write creates a fresh object,
+  including a revert, so stale reverts remain no-ops in deletion, refetch,
+  reinsertion, partial-update and ABA scenarios.
+* The generated-artifact gate fingerprints artifacts before and after a real
+  regeneration instead of reading `git status`, so it verifies drift
+  independently of worktree state.
+* Integration, framework and FullCalendar-migration documentation now use the
+  combined source and the renderer-owned DOM contract as their default model.
+* External drop registrations survive reconnection like configuration, but
+  their listeners now attach only while the calendar is connected and restore
+  the source element's prior `draggable` state on disconnect/removal.
+
 ### Fixed
 
 * `configure()` validates before merging, so a rejected payload leaves the
   running configuration (and pending source scope) untouched instead of
-  surfacing inside a later render. Collection setters normalize the whole
-  payload before replacing state, so a rejected replacement also keeps
-  pending optimistic-mutation undo tickets.
+  surfacing inside a later render. Collection setters share the atomic data
+  publication path, so a rejected replacement leaves every collection
+  untouched.
 * Long-press watchers are disposed with their node when incremental
   rendering replaces it (keyed by node, like gesture disposers), with the
   grid, and filtered by pointer id — a re-render never leaves a live timer

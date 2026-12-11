@@ -14,6 +14,7 @@ import { Temporal } from "temporal-polyfill";
  *
  * @param {object} input
  * @param {Temporal.PlainDate[]} input.dates
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {import("../core/model.js").NormalizedBackground[]} [input.backgrounds] rendered as inert rows; omit to list events only
  * @param {object} input.options
@@ -26,8 +27,9 @@ import { Temporal } from "temporal-polyfill";
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
  * @returns {DocumentFragment}
  */
-export declare function renderList({ dates, events, backgrounds, options, now, eventContent, dayHeaderContent, backgroundContent, }: {
+export declare function renderList({ dates, view, events, backgrounds, options, now, eventContent, dayHeaderContent, backgroundContent, }: {
     dates: Temporal.PlainDate[];
+    view: import("./dom.js").CalendarView;
     events: import("../core/model.js").NormalizedEvent[];
     backgrounds?: import("../core/model.js").NormalizedBackground[];
     options: {

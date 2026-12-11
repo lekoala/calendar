@@ -5,17 +5,25 @@
 A calendar should request only the useful range/resources:
 
 ```js
-async ({ start, end, resourceIds, signal }) => Event[]
+async ({ start, end, resourceIds, signal }) => ({
+  events,
+  backgrounds, // optional
+  resources,   // optional
+})
 ```
 
 `resourceIds` reflects selected resources even in a solo grid (`["resource-a"]`). `[]` means no resource filter. Showing an empty grid when nothing is selected is an application policy.
+
+The combined `source` publishes its present collections atomically. Legacy
+`eventSource`/`backgroundSource` callbacks remain supported for separate
+endpoints, but they cannot be configured together with `source`.
 
 ## Abort + stale guard
 
 Use both:
 
 1. `AbortController` to cancel obsolete work;
-2. request version/id so a source that ignores abort cannot overwrite current state.
+2. a unique request identity plus its source-scope snapshot, so a source that ignores abort cannot overwrite current state.
 
 Test rapid sequences such as:
 
@@ -49,6 +57,20 @@ Do not build a complex cache before profiling. A simple range/resource key cache
 
 Cache must never make stale application state invisible. Provide explicit invalidation/refetch.
 
+## Direct snapshots
+
+Applications that already hold a coherent snapshot can publish it without a
+source:
+
+```js
+calendar.setData({ events, backgrounds, resources });
+```
+
+`setData()` is synchronous and uses the same publication path as a source
+result: absent properties stay untouched, present arrays replace their
+collections, every present collection normalizes before any state changes,
+and an invalid payload throws without a partial write.
+
 ## Realtime
 
 Transport is external:
@@ -68,7 +90,6 @@ addEvent(event)
 updateEvent(event)
 removeEvent(id)
 refetchEvents()
-batch(fn)
 ```
 
 ## Optimistic interaction + realtime echo
@@ -94,11 +115,14 @@ Incremental updates are convenience/performance. For broad changes (schedule rul
 
 Refetch should preserve viewport/date/scroll and application-owned selection state.
 
-It also preserves the collections it does not own. `refetchEvents()` drives
-both sources, but each one replaces only its own collection, and mutations
-applied while a request is in flight are not rolled back when it resolves.
+It also preserves the collections it does not own. A combined-source result
+replaces only the properties it returns; legacy sources replace only their
+own collection. Mutations applied while a request is in flight are not rolled
+back when it resolves. A dynamically returned `resources` collection does
+not re-enter the source that produced it: selection criteria belong to the
+application, which calls `refetchEvents()` when they change.
 
-Changing either configured source, the time zone, the effective range or
+Changing the configured source, the time zone, the effective range or
 the selected resource IDs invalidates and aborts pending work, even if
 the source ignores its signal. Cancellation without a replacement settles
 `aria-busy` and emits `calendar:loading` with `loading: false`, while

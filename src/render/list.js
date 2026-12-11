@@ -21,6 +21,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  *
  * @param {object} input
  * @param {Temporal.PlainDate[]} input.dates
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {import("../core/model.js").NormalizedBackground[]} [input.backgrounds] rendered as inert rows; omit to list events only
  * @param {object} input.options
@@ -35,6 +36,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  */
 export function renderList({
   dates,
+  view,
   events,
   backgrounds,
   options,
@@ -58,7 +60,7 @@ export function renderList({
 
     const header = document.createElement("header");
     header.className = "cv-list-day-header";
-    const headerContent = dayHeaderContent?.({ date, resource: null, element: header });
+    const headerContent = dayHeaderContent?.({ date, resource: null, view, element: header });
     if (!applyContent(header, headerContent)) header.textContent = formatDayHeader(date, locale);
     group.append(header);
 
@@ -66,7 +68,7 @@ export function renderList({
 
     for (const row of rows) {
       if (row.kind === "background") {
-        group.append(renderBackgroundRow(row, date, labels, backgroundContent));
+        group.append(renderBackgroundRow(row, date, labels, backgroundContent, view));
         continue;
       }
       const event = row.item;
@@ -78,7 +80,15 @@ export function renderList({
       const state = temporalState(event.start, event.end, renderNow, timeZone);
       item.dataset.temporalState = state;
       item.setAttribute("aria-label", describeEvent(event, timeZone, labels.untitledEvent));
-      const content = eventContent?.({ event, date, resource: null, temporalState: state, element: item });
+      const content = eventContent?.({
+        event,
+        date,
+        resource: null,
+        temporalState: state,
+        view,
+        surface: "list",
+        element: item,
+      });
       if (!applyContent(item, content)) {
         const title = event.title ?? labels.untitledEvent;
         item.textContent =
@@ -122,9 +132,10 @@ export function renderList({
  * @param {Temporal.PlainDate} date
  * @param {import("../core/labels.js").CalendarLabels} labels
  * @param {import("./dom.js").BackgroundContent | undefined} backgroundContent
+ * @param {import("./dom.js").CalendarView} view
  * @returns {HTMLElement}
  */
-function renderBackgroundRow(row, date, labels, backgroundContent) {
+function renderBackgroundRow(row, date, labels, backgroundContent, view) {
   const background = row.item;
   const element = document.createElement("div");
   element.className = ["cv-list-background", ...(background.classNames ?? [])].join(" ");
@@ -137,6 +148,7 @@ function renderBackgroundRow(row, date, labels, backgroundContent) {
     start: row.start,
     end: row.end,
     allDay: row.allDay,
+    view,
     element,
   });
   if (!applyContent(element, content)) element.textContent = backgroundSpanText(row, labels);

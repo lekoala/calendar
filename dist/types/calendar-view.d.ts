@@ -6,8 +6,14 @@ export type EventSourceQuery = {
     signal: AbortSignal;
     calendar: CalendarViewElement;
 };
+export type CalendarData = {
+    events?: import("./core/model.js").EventInput[];
+    backgrounds?: import("./core/model.js").BackgroundInput[];
+    resources?: import("./core/model.js").ResourceInput[];
+};
 export type SourceScope = Pick<EventSourceQuery, "start" | "end" | "resourceIds"> & {
     timeZone: string;
+    source: CalendarConfig["source"];
     eventSource: CalendarConfig["eventSource"];
     backgroundSource: CalendarConfig["backgroundSource"];
 };
@@ -61,7 +67,17 @@ export type CalendarConfig = {
      * render backgrounds as inert rows in the list view: `true` for all, a predicate to choose (default false)
      */
     listBackgrounds?: boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean);
+    /**
+     * combined range-scoped data source; mutually exclusive with `eventSource`/`backgroundSource`
+     */
+    source?: (query: EventSourceQuery) => Promise<CalendarData>;
+    /**
+     * legacy event-only source, kept for compatibility
+     */
     eventSource?: (query: EventSourceQuery) => Promise<unknown[]>;
+    /**
+     * legacy background-only source, kept for compatibility
+     */
     backgroundSource?: (query: EventSourceQuery) => Promise<unknown[]>;
     eventContent?: import("./render/dom.js").EventContent;
     dayHeaderContent?: import("./render/dom.js").DayHeaderContent;
@@ -152,6 +168,15 @@ export type ExternalDropMeta = {
         allDay: boolean;
     }) => boolean | string | null | undefined;
 };
+export type ExternalDropEntry = {
+    payload: unknown;
+    meta: ExternalDropMeta;
+    wasDraggable: boolean;
+    onStart: (event: DragEvent) => void;
+    onEnd: () => void;
+    onPointerDown: (event: PointerEvent) => void;
+    onClick: (event: MouseEvent) => void;
+};
 /**
  * Civil date helpers shared with the main grid, exposed for external
  * navigators (mini-calendars, custom headers). One object with two access
@@ -166,6 +191,22 @@ export type ExternalDropMeta = {
  *   ): Temporal.PlainDate[][],
  *   startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate,
  *   toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate,
+ *   getViewRange(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): { start: Temporal.PlainDate, end: Temporal.PlainDate },
+ *   getVisibleDates(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): Temporal.PlainDate[],
+ *   stepAnchor(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     direction: -1 | 1,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): Temporal.PlainDate,
  * }}
  */
 export declare const dates: {
@@ -176,6 +217,12 @@ export declare const dates: {
     }): Temporal.PlainDate[][];
     startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate;
     toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate;
+    getViewRange(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): {
+        start: Temporal.PlainDate;
+        end: Temporal.PlainDate;
+    };
+    getVisibleDates(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate[];
+    stepAnchor(date: Temporal.PlainDate | string, view: string, direction: -1 | 1, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate;
 };
 export declare class CalendarViewElement extends HTMLElement {
     #private;
@@ -189,6 +236,12 @@ export declare class CalendarViewElement extends HTMLElement {
         }): Temporal.PlainDate[][];
         startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate;
         toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate;
+        getViewRange(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): {
+            start: Temporal.PlainDate;
+            end: Temporal.PlainDate;
+        };
+        getVisibleDates(date: Temporal.PlainDate | string, view: string, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate[];
+        stepAnchor(date: Temporal.PlainDate | string, view: string, direction: -1 | 1, options?: import("./core/dates.js").DateDerivationOptions): Temporal.PlainDate;
     };
     connectedCallback(): void;
     disconnectedCallback(): void;
@@ -224,6 +277,16 @@ export declare class CalendarViewElement extends HTMLElement {
     get backgrounds(): import("./core/model.js").BackgroundInput[] | null | undefined;
     /** @param {import("./core/model.js").BackgroundInput[] | null | undefined} value */
     set backgrounds(value: import("./core/model.js").BackgroundInput[] | null | undefined);
+    /**
+     * Atomically replace the collections present in `data`. Every present
+     * collection is normalized before any state is published: an invalid payload
+     * throws and leaves events, backgrounds and resources untouched. Absent
+     * properties are not concerned by the publication.
+     *
+     * @param {CalendarData} data
+     * @returns {this}
+     */
+    setData(data: CalendarData): this;
     /**
      * @param {string} view
      * @returns {void}
@@ -482,12 +545,6 @@ export declare class CalendarViewElement extends HTMLElement {
      * @returns {boolean} true when a source was removed
      */
     removeExternalDrop(element: HTMLElement): boolean;
-    /**
-     * @template T
-     * @param {() => T} callback
-     * @returns {T}
-     */
-    batch<T>(callback: () => T): T;
     refetchEvents(): Promise<void>;
 }
 //# sourceMappingURL=calendar-view.d.ts.map

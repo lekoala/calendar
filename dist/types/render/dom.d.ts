@@ -7,6 +7,8 @@
  * @typedef {string | Node | null | undefined} ContentResult
  */
 export type ContentResult = string | Node | null | undefined;
+export type CalendarView = "day" | "threeDays" | "week" | "resourceDay" | "resourceThreeDays" | "month" | "list";
+export type EventSurface = "timeGrid" | "allDay" | "month" | "list";
 export type EventContentInfo = {
     event: import("../core/model.js").NormalizedEvent;
     /**
@@ -22,6 +24,14 @@ export type EventContentInfo = {
      */
     temporalState: import("../core/temporal.js").TemporalState;
     /**
+     * configured calendar view
+     */
+    view: CalendarView;
+    /**
+     * concrete event rendering surface
+     */
+    surface: EventSurface;
+    /**
      * the node about to receive the content
      */
     element: HTMLElement;
@@ -33,6 +43,10 @@ export type DayHeaderContentInfo = {
      * owning column resource, or null in solo/list views
      */
     resource: import("../core/model.js").CalendarResource | null;
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type DayHeaderContent = (info: DayHeaderContentInfo) => ContentResult;
@@ -42,6 +56,10 @@ export type ResourceHeaderContentInfo = {
      * rendered dates, in column order
      */
     dates: import("temporal-polyfill").Temporal.PlainDate[];
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type ResourceHeaderContent = (info: ResourceHeaderContentInfo) => ContentResult;
@@ -51,6 +69,10 @@ export type ResourceGroupContentInfo = {
      * members of this group, in column order
      */
     resources: Array<import("../core/model.js").CalendarResource>;
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type ResourceGroupContent = (info: ResourceGroupContentInfo) => ContentResult;
@@ -63,6 +85,10 @@ export type SlotLabelContentInfo = {
      * minutes after midnight
      */
     minutes: number;
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type SlotLabelContent = (info: SlotLabelContentInfo) => ContentResult;
@@ -76,6 +102,10 @@ export type MoreLinkContentInfo = {
      * how many events the `+n more` button stands for
      */
     hidden: number;
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type MoreLinkContent = (info: MoreLinkContentInfo) => ContentResult;
@@ -91,15 +121,34 @@ export type BackgroundContentInfo = {
      */
     end: import("temporal-polyfill").Temporal.ZonedDateTime | null;
     allDay: boolean;
+    /**
+     * configured calendar view
+     */
+    view: CalendarView;
     element: HTMLElement;
 };
 export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
+/**
+ * Supported view names. Unknown values still render through the rolling
+ * fallback for backward compatibility, but they are outside the typed public
+ * contract.
+ *
+ * @typedef {"day" | "threeDays" | "week" | "resourceDay" | "resourceThreeDays" | "month" | "list"} CalendarView
+ */
+/**
+ * Concrete event rendering surface. `view` is the configured representation;
+ * `surface` is where this segment is painted inside that representation.
+ *
+ * @typedef {"timeGrid" | "allDay" | "month" | "list"} EventSurface
+ */
 /**
  * @typedef {object} EventContentInfo
  * @property {import("../core/model.js").NormalizedEvent} event
  * @property {import("temporal-polyfill").Temporal.PlainDate} date civil date of the rendered segment
  * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/month/list views
  * @property {import("../core/temporal.js").TemporalState} temporalState past/current/future against the render instant
+ * @property {CalendarView} view configured calendar view
+ * @property {EventSurface} surface concrete event rendering surface
  * @property {HTMLElement} element the node about to receive the content
  */
 /**
@@ -109,6 +158,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @typedef {object} DayHeaderContentInfo
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
  * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/list views
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**
@@ -118,6 +168,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @typedef {object} ResourceHeaderContentInfo
  * @property {import("../core/model.js").CalendarResource} resource
  * @property {import("temporal-polyfill").Temporal.PlainDate[]} dates rendered dates, in column order
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**
@@ -127,6 +178,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @typedef {object} ResourceGroupContentInfo
  * @property {import("../core/model.js").CalendarResourceGroup} group
  * @property {Array<import("../core/model.js").CalendarResource>} resources members of this group, in column order
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**
@@ -142,6 +194,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @typedef {object} SlotLabelContentInfo
  * @property {import("temporal-polyfill").Temporal.PlainTime | null} time null at the exclusive end of day (`minutes >= 1440`)
  * @property {number} minutes minutes after midnight
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**
@@ -152,6 +205,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
  * @property {Array<import("../core/model.js").NormalizedEvent>} events every event overlapping the day cell, in display order
  * @property {number} hidden how many events the `+n more` button stands for
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**
@@ -164,6 +218,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @property {import("temporal-polyfill").Temporal.ZonedDateTime | null} start slice start on `date`, null for all-day backgrounds
  * @property {import("temporal-polyfill").Temporal.ZonedDateTime | null} end slice end on `date`, null for all-day backgrounds
  * @property {boolean} allDay
+ * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
 /**

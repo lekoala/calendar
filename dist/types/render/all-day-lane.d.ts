@@ -19,13 +19,14 @@ import { Temporal } from "temporal-polyfill";
  * @param {string} input.gridTemplate
  * @param {import("./time-grid.js").TimeGridHost} input.host
  * @param {import("./dom.js").EventContent} [input.eventContent]
+ * @param {import("./dom.js").CalendarView} input.view configured calendar view
  * @param {(event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState} input.stateOf
  * @param {{ suppressClick: boolean, longPressConsumed: boolean }} input.interaction
  * @param {(clientX: number) => number} input.columnIndexAtX
  * @param {(target: HTMLElement, onFire: (press: PointerEvent) => void) => void} input.watchLongPress
  * @returns {{ lane: HTMLDivElement, hasContent: boolean, dispose: () => void }}
  */
-export declare function createAllDayLane({ columns, dates, events, backgrounds, resourceView, timeZone, labels, gridTemplate, host, eventContent, stateOf, interaction, columnIndexAtX, watchLongPress, }: {
+export declare function createAllDayLane({ columns, dates, events, backgrounds, resourceView, timeZone, labels, gridTemplate, host, eventContent, view, stateOf, interaction, columnIndexAtX, watchLongPress, }: {
     columns: import("../core/resources.js").TimeGridColumn[];
     dates: Temporal.PlainDate[];
     events: import("../core/model.js").NormalizedEvent[];
@@ -36,6 +37,7 @@ export declare function createAllDayLane({ columns, dates, events, backgrounds, 
     gridTemplate: string;
     host: import("./time-grid.js").TimeGridHost;
     eventContent?: import("./dom.js").EventContent;
+    view: import("./dom.js").CalendarView;
     stateOf: (event: import("../core/model.js").NormalizedEvent) => import("../core/temporal.js").TemporalState;
     interaction: {
         suppressClick: boolean;

@@ -1065,8 +1065,8 @@ test("a deferred revert ignores an ABA sequence that returned to its range", asy
         start: String(item.start).replace("T09:", `T${from}:`),
         end: String(item.end).replace("T10:", `T${to}:`),
       });
-    // A → B, then B → C, then C → B: the placement matches the first
-    // optimistic write again, but that write is no longer the newest one.
+    // A → B, then B → C, then C → B: the range matches the first
+    // optimistic write again, but the live object belongs to a newer write.
     move("11", "12");
     move("13", "14");
     move("11", "12");

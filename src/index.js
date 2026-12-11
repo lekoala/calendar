@@ -9,9 +9,12 @@ import { queryOverlaps, rangesOverlap } from "./core/overlaps.js";
  * reaching into a subpath the exports map does not expose.
  *
  * @typedef {import("./calendar-view.js").CalendarConfig} CalendarConfig
+ * @typedef {import("./calendar-view.js").CalendarData} CalendarData
  * @typedef {import("./calendar-view.js").ExternalDropMeta} ExternalDropMeta
  * @typedef {import("./calendar-view.js").InteractionPolicyInput} InteractionPolicyInput
  * @typedef {import("./calendar-view.js").InteractionPolicyTarget} InteractionPolicyTarget
+ * @typedef {import("./render/dom.js").CalendarView} CalendarView
+ * @typedef {import("./render/dom.js").EventSurface} EventSurface
  * @typedef {import("./render/dom.js").ContentResult} ContentResult
  * @typedef {import("./render/dom.js").EventContentInfo} EventContentInfo
  * @typedef {import("./render/dom.js").DayHeaderContentInfo} DayHeaderContentInfo

@@ -87,7 +87,7 @@ test("previewRange in a solo view accepts a resource id", async ({ page }) => {
   await openDemo(page, "basic");
   await expect(page.locator('[data-event-id="a"]')).toBeVisible();
   // Solo columns accept every range, like they accept every event: a proposal
-  // carrying its resource still paints (MyConsultation solo views).
+  // carrying its resource still paints.
   await page.evaluate(() => {
     /** @type {any} */ (document.querySelector("calendar-view")).previewRange({
       start: "2026-09-03T14:00:00+02:00[Europe/Brussels]",

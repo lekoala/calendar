@@ -215,9 +215,10 @@ per render), thin checks at the gesture entry points.
 
 - `revealEvent(id, { focus = false, highlight = true }) → boolean` —
   in-range reveal: never navigates, never reloads; true when the event is
-  in canonical state and its date is rendered, false on any miss (unknown
-  id, date not rendered, node behind month `+n more`) — no refusal
-  taxonomy;
+  in canonical state, its date is rendered and the reveal is scheduled,
+  false on an unknown id or out-of-range date. A month event behind
+  `+n more` can therefore stay hidden without making the result false — no
+  refusal taxonomy;
 - `reveal({ eventId, date, start, focus, highlight }) → Promise<boolean>` —
   out-of-range reveal for search results: `eventId` required (range-only
   navigation stays `gotoDate()`), `date || start` required, no `resourceId`
@@ -362,7 +363,6 @@ empty-lane configuration, and reconciliation for add/remove/refetch and list.
 
 ## Post-0.x candidates (revisit only with a use case)
 
-- generic mini-calendar package;
 - optional recurrence adapter;
 - framework adapters;
 - print/export helpers;
