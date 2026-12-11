@@ -14,9 +14,9 @@ async ({ start, end, resourceIds, signal }) => ({
 
 `resourceIds` reflects the resources rendered when the request starts, even in a solo grid (`["resource-a"]`). `[]` means no resource filter. Showing an empty grid when nothing is selected is an application policy. When the response itself returns `resources`, do not forward those derived ids blindly as the next discovery filter; use application-owned selection/filter criteria instead.
 
-The combined `source` publishes its present collections atomically. Legacy
-`eventSource`/`backgroundSource` callbacks remain supported for separate
-endpoints, but they cannot be configured together with `source`.
+`source` publishes its present collections atomically. Separate
+endpoints are composed inside that callback; there are no parallel source
+channels.
 
 ## Abort + stale guard
 
@@ -89,7 +89,7 @@ Core APIs:
 addEvent(event)
 updateEvent(event)
 removeEvent(id)
-refetchEvents()
+refetch()
 ```
 
 ## Optimistic interaction + realtime echo
@@ -115,15 +115,14 @@ Incremental updates are convenience/performance. For broad changes (schedule rul
 
 Refetch should preserve viewport/date/scroll and application-owned selection state.
 
-It also preserves the collections it does not own. A combined-source result
-replaces only the properties it returns; legacy sources replace only their
-own collection. Mutations survive only in collections omitted from the
-result. A returned collection replaces its current contents even when the
-response was formed before a local `updateEvent()`/`removeEvent()` mutation;
+It also preserves the collections it does not own. A source result replaces
+only the properties it returns. Mutations survive only in collections omitted
+from the result. A returned collection replaces its current contents even
+when the response was formed before a local `updateEvent()`/`removeEvent()` mutation;
 application reconciliation owns any reapplication or conflict handling. A
 dynamically returned `resources` collection does not re-enter the source
 that produced it: selection criteria belong to the application, which calls
-`refetchEvents()` when they change.
+`refetch()` when they change.
 
 Changing the configured source, the time zone, the effective range or
 the rendered resource IDs invalidates and aborts pending work, even if
@@ -131,8 +130,8 @@ the source ignores its signal. Cancellation without a replacement settles
 `aria-busy` and emits `calendar:loading` with `loading: false`, while
 retaining current collections. Navigation via `setView()` or `gotoDate()`
 reloads as before. After configuring the calendar, assigning resources or
-editing attributes directly, call `refetchEvents()` to load the new scope.
+editing attributes directly, call `refetch()` to load the new scope.
 
-Awaiting `refetchEvents()` or a navigation method finishes on cancellation,
+Awaiting `refetch()` or a navigation method finishes on cancellation,
 even if the source promise keeps running. Late results and errors from that
 request are discarded.

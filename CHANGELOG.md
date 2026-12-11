@@ -7,14 +7,13 @@ contract changes and adoption path.
 
 ### Added
 
-* A combined range-scoped `source({ start, end, resourceIds, signal })` can
+* A range-scoped `source({ start, end, resourceIds, signal })` can
   return `{ events, backgrounds, resources }` as one coherent snapshot. Every
   present collection is normalized before any state publishes; absent
   properties stay untouched, empty arrays clear, and invalid present
   collections produce one load error with no partial publication. Resources
   returned by the source do not invalidate the request that produced them.
-  Legacy `eventSource`/`backgroundSource` remain supported for separate
-  endpoints, mutually exclusive with `source`.
+  The query type is exported as `SourceQuery`.
 * `setData({ events, backgrounds, resources })` exposes the same atomic
   publication path for synchronous application-owned snapshots.
 * `dates.getViewRange()`, `dates.getVisibleDates()` and `dates.stepAnchor()`
@@ -30,6 +29,14 @@ contract changes and adoption path.
 
 ### Breaking changes
 
+* `eventSource` and `backgroundSource` are removed. Wrap existing loaders in
+  `source` (`{ events: await loadEvents(query) }`) or compose
+  separate endpoints with `Promise.all`; passing the removed options to
+  `configure()` now throws instead of being ignored, even when the value is
+  `null` or `undefined`.
+* `refetchEvents()` is renamed `refetch()` because one source can publish
+  events, backgrounds and resources. There is no permanent alias; cancellation
+  and stale-response semantics are unchanged.
 * `batch()` is removed. Rendering was already coalesced by animation frame;
   call the same synchronous mutations directly.
 * Canonical events, backgrounds, resources and resource groups are read-only
@@ -56,10 +63,10 @@ contract changes and adoption path.
 * Malformed items are rejected instead of silently reinterpreted:
   non-array or non-string `classNames`, non-plain-object `extendedProps`
   (`Map`, `Set`, class instances), and empty ids.
-* An event or background source resolving to `null`/`undefined` — like any
-  other non-array payload — is now a load error preserving current data,
-  instead of clearing the collection. Only an explicit
-  `calendar.events = null` assignment clears a collection.
+* A source resolving to `null`/`undefined`, or returning a non-array
+  collection, is now a load error preserving current data instead of clearing
+  the collection. Only an explicit `calendar.events = null` assignment clears
+  a collection.
 * `slotLabelContent` receives `time: null` at the exclusive `24:00` end of
   day (`minutes >= 1440`) instead of a constrained `23:00` (the wrong
   position in the grid). Hooks that read `time.hour` unguarded at the

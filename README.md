@@ -90,14 +90,14 @@ calendar.configure({
 
 calendar.gotoDate('2026-09-10');
 calendar.setView('resourceThreeDays');
-calendar.refetchEvents();
+calendar.refetch();
 calendar.addEvent(event);
 calendar.updateEvent(event);
 calendar.removeEvent(event.id);
 calendar.setData({ events, backgrounds, resources });
 ```
 
-`source` publishes present collections atomically. The legacy `eventSource`/`backgroundSource` pair remains supported for separate endpoints, but cannot be combined with `source`.
+`source` publishes present collections atomically. Separate endpoints are composed inside that one callback; the legacy `eventSource`/`backgroundSource` options are removed.
 
 Interaction is exposed through DOM events rather than business callbacks baked into the component:
 

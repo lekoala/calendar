@@ -108,7 +108,7 @@ test("a failing source is reported without clearing the grid", async ({ page }) 
   await closePanel(page);
   await page.click("#tools-toggle");
   await page.click('#source-menu [data-source="failing"]');
-  await expect(page.locator("#toast")).toContainText("The event source failed");
+  await expect(page.locator("#toast")).toContainText("The data source failed");
   await expect(page.locator(".cv-event").first()).toBeVisible();
 });
 test("month +n more opens the day it belongs to", async ({ page }) => {
@@ -676,7 +676,7 @@ test("a move the policy would refuse is disabled in the menu, not toasted", asyn
   await page.evaluate(
     async ({ probeStart, probeEnd, room }) => {
       const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
-      await calendar.refetchEvents();
+      await calendar.refetch();
       calendar.addEvent({
         id: "probe-shift",
         title: "Probe",
@@ -1588,7 +1588,7 @@ test("a refused destination is red under the pointer, never commits, and says wh
     async ({ probeStart, probeEnd, room }) => {
       const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
       // Awaited: a load still in flight would replace the probe.
-      await calendar.refetchEvents();
+      await calendar.refetch();
       calendar.addEvent({
         id: "probe-drag",
         title: "Drag me",
@@ -1655,7 +1655,7 @@ test("an occupied destination refuses a plain drag like a workbench placement", 
   const dragStart = await page.evaluate(
     async ({ iso }) => {
       const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
-      await calendar.refetchEvents();
+      await calendar.refetch();
       const slot = (/** @type {number} */ minutes) =>
         `${iso}T${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}:00[Europe/Brussels]`;
       const free = (/** @type {number} */ from, /** @type {number} */ length) => {
@@ -1772,7 +1772,7 @@ test("the cockpit counts what the core marks as running", async ({ page }) => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     // Awaited: the range change queued a load that would otherwise replace
     // these two the moment it lands.
-    await calendar.refetchEvents();
+    await calendar.refetch();
     // The instant comes from the clock and is handed over as a zoned ISO
     // string; the element projects it into its own zone. No literal date,
     // no hand-written offset.

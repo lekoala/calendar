@@ -217,12 +217,12 @@ calendar.configure({
   },
 });
 
-await calendar.refetchEvents(); // Configuring a source does not load it.
+await calendar.refetch(); // Configuring a source does not load it.
 ```
 
 - A source's `start`/`end` are **civil `PlainDate` bounds**, not FullCalendar's zoned JS `Date` bounds. Adapt your endpoint query contract accordingly.
 - `resourceIds: []` means **no filter**, not "load no resources". The array reflects the resources rendered when the request starts, even in solo views; use application-owned criteria rather than forwarding it blindly when the response itself discovers resources.
-- Return `backgrounds` beside `events` when the same endpoint owns both collections. If separate endpoints really exist, compose them inside `source` with `Promise.all`; the legacy split `eventSource`/`backgroundSource` callbacks remain a compatibility form.
+- Return `backgrounds` beside `events` when the same endpoint owns both collections. If separate endpoints really exist, compose them inside `source` with `Promise.all`; there is no split-source compatibility form.
 - Use `calendar:loading`, `calendar:loaderror` and `aria-busy` for loading UI. Old requests are aborted and stale results ignored; a failed request keeps the previous valid state.
 - An application that already has complete in-memory data can use `calendar.setData({ events: rows.map(mapEvent) })` instead of a source.
 - FullCalendar's multiple `eventSources`, source-specific colors, JSON feed URLs, built-in refetch strategy, and caches are **not** mirrored by a general source registry. Compose them in your `source` callback if needed.

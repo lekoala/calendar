@@ -10,6 +10,7 @@ import { queryOverlaps, rangesOverlap } from "./core/overlaps.js";
  *
  * @typedef {import("./calendar-view.js").CalendarConfig} CalendarConfig
  * @typedef {import("./calendar-view.js").CalendarData} CalendarData
+ * @typedef {import("./calendar-view.js").SourceQuery} SourceQuery
  * @typedef {import("./calendar-view.js").ExternalDropMeta} ExternalDropMeta
  * @typedef {import("./calendar-view.js").InteractionPolicyInput} InteractionPolicyInput
  * @typedef {import("./calendar-view.js").InteractionPolicyTarget} InteractionPolicyTarget

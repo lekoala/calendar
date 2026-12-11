@@ -26,11 +26,11 @@ or for registering a custom tag name.
 - **Configuration happens after mount.** Call `configure({ timeZone, locale,
   source, ... })` once the element exists.
 - **Configuring a source does not fetch it.** `configure({ source })`
-  only installs the source; call `await el.refetchEvents()` (or navigate) to
+  only installs the source; call `await el.refetch()` (or navigate) to
   load it.
 - **Configuration is merged.** Omitting `source` keeps the installed
   source; pass `source: undefined` to remove it. The examples reload when the
-  combined source identity changes; call `refetchEvents()` explicitly when
+  source identity changes; call `refetch()` explicitly when
   application-owned query parameters change without replacing that function.
 - **Listen to DOM events.** Use `addEventListener("calendar:select", ...)`
   and remove it on unmount. The events bubble and are composed.
@@ -64,7 +64,7 @@ export function Calendar({ events, resources, options, onSelect }) {
 
   useEffect(() => {
     const el = ref.current;
-    if (el && options?.source) void el.refetchEvents();
+    if (el && options?.source) void el.refetch();
   }, [options?.source]);
 
   useEffect(() => {
@@ -113,7 +113,7 @@ onMounted(() => {
   el.value.events = props.events;
   el.value.resources = props.resources;
   el.value.configure(props.options);
-  if (props.options.source) void el.value.refetchEvents();
+  if (props.options.source) void el.value.refetch();
   el.value.addEventListener("calendar:select", onSelect);
 });
 
@@ -146,7 +146,7 @@ watch(
 watch(
   () => props.options.source,
   (source) => {
-    if (el.value && source) void el.value.refetchEvents();
+    if (el.value && source) void el.value.refetch();
   },
 );
 </script>
@@ -160,7 +160,7 @@ Notes:
 
 - Do not put `:events="events"` on the tag: Vue would set an attribute, not
   the property. Assign it in `onMounted`/`watch` as shown.
-- If `options` contains `source`, watch it and call `refetchEvents()`
+- If `options` contains `source`, watch it and call `refetch()`
   after `configure()`, otherwise the new source is installed but not loaded.
 
 ## Svelte
@@ -184,7 +184,7 @@ Notes:
     element.configure(nextOptions);
     if (nextOptions.source !== loadedSource) {
       loadedSource = nextOptions.source;
-      if (loadedSource) void element.refetchEvents();
+      if (loadedSource) void element.refetch();
     }
   }
 
@@ -246,7 +246,7 @@ await import("@lekoala/calendar/define");
 await customElements.whenDefined("calendar-view");
 el.events = events;
 el.configure(options);
-if (options?.source) await el.refetchEvents();
+if (options?.source) await el.refetch();
 ```
 
 An empty `<calendar-view>` host may be rendered on the server; the client

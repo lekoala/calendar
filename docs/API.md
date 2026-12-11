@@ -266,13 +266,12 @@ Configuration and collection setters validate at entry, synchronously:
 
 - `configure()` throws a `TypeError` before merging anything when a numeric option is not a finite positive number (`pxPerMinute`, `slotLabelInterval`), a duration does not resolve to a positive whole number of minutes without a relative-to anchor (`snapDuration`, `defaultTimedEventDuration` — calendar-unit durations such as `{ months: 1 }` and fractional minutes such as 90 seconds are rejected, because every consumer adds integer `{ minutes }` fields), `dayCount` is not a safe positive integer, `firstDay`/`hiddenDays` are not ISO weekdays, `timeZone` is not a valid IANA name, `locale` is not a valid BCP 47 tag (a blank string stays valid and means no locale), `editable`/`allDaySlot` are not booleans, `listBackgrounds` is neither boolean nor predicate, or a hook/source/policy option is not a function. The JavaScript surface does not coerce: `dayCount: "7"` or `pxPerMinute: true` are rejected, never reinterpreted (HTML attributes remain the string-parsing surface). A rejected call leaves the running configuration untouched.
 - The `events`, `resources` and `backgrounds` setters normalize the whole collection before replacing state, and reject duplicate ids after normalization (`42` and `"42"` are the same id); `resourceGroups` keeps its long-standing first-wins rule for duplicate group ids, since grouping is ordering and labels only. `addEvent()` likewise refuses an id that is already present. A malformed item — a string `classNames` or one with non-string entries, non-plain-object `extendedProps` (a `Map`, `Set` or class instance would lose its content in a spread), an empty id — throws instead of being silently reinterpreted.
-- A legacy `eventSource`/`backgroundSource` that resolves to anything but an array — including `null`/`undefined` from a forgotten `return` — is a load error, not an empty result. A combined `source` must resolve to an object; every collection it contains must be a valid array. In both cases `calendar:loaderror` fires and no collection publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
+- `source` must resolve to an object; every collection it contains must be a valid array. A missing return value, `null` or a non-array collection is a load error, not an empty result. `calendar:loaderror` fires and no collection publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
 - Assigning `calendar.date` validates synchronously and throws for an unparseable value, instead of surfacing an unhandled rejection from `gotoDate()`.
 
-## Sources
+## Source
 
-The preferred source is one range-scoped callback returning a coherent data
-snapshot:
+The source is one range-scoped callback returning a coherent data snapshot:
 
 ```js
 calendar.configure({
@@ -326,7 +325,7 @@ is not concerned.
 `source` may publish dynamically discovered resources. Their publication does
 not re-enter the source: otherwise the response would invalidate the scope
 that produced it. Resource selection and filter criteria remain application
-state. Capture them in the source callback and call `refetchEvents()` when
+state. Capture them in the source callback and call `refetch()` when
 they change. The next query still receives the resource ids rendered at that
 moment, because that is the visible scope the request is for; whether those
 ids should constrain the endpoint is the distinction described above.
@@ -341,32 +340,33 @@ calendar.setData({ events, backgrounds, resources });
 Absent properties stay untouched; present properties replace their collection
 atomically. A rejected payload throws before any state changes.
 
-`eventSource` and `backgroundSource` remain supported as the compatibility
-form for separate endpoints. They cannot be combined with `source`;
-`configure()` rejects that mixture before merging it. Because configuration
-is merged, switching an existing calendar from the legacy form to the
-combined source also clears the old keys explicitly:
+Separate endpoints are composed inside the callback when one endpoint does
+not own the whole snapshot:
 
 ```js
-calendar.configure({ source, eventSource: undefined, backgroundSource: undefined });
+calendar.configure({
+  source: async (query) => {
+    const [events, backgrounds] = await Promise.all([
+      fetchEvents(query),
+      fetchBackgrounds(query),
+    ]);
+    return { events, backgrounds };
+  },
+});
 ```
 
-In the legacy form,
-`refetchEvents()` runs both sources and each one replaces only the collection
-it owns. Configuring a single legacy source leaves the other collection
-alone, so incremental mutations applied while a request is in flight survive
-its resolution.
+During a single `refetch()`, the source receives one `AbortSignal` and
+the query parameters (`start`, `end`, `resourceIds`). A new refetch creates a
+new signal and aborts the previous one. The query object itself is not
+guaranteed to be shared: key per-request state by `signal`. If the source
+rejects or returns invalid data, the refetch publishes nothing. Passing the
+removed `eventSource` or `backgroundSource` options to `configure()` throws a
+`TypeError` instead of being ignored, even when the value is `null` or
+`undefined`; remove those keys rather than clearing them.
 
-During a single `refetchEvents()`, all configured legacy sources receive the
-same `AbortSignal` and the same query parameters (`start`, `end`,
-`resourceIds`). A new refetch creates a new signal and aborts the previous
-one. The query object itself is not guaranteed to be shared: key per-request
-state by `signal`. If a source rejects or returns invalid data, the refetch
-publishes nothing.
-
-Pending work is also invalidated when configured sources, the time zone,
+Pending work is also invalidated when the configured source, the time zone,
 the effective range or the rendered resource IDs change. Outside
-navigation methods, use `refetchEvents()` to load the new scope.
+navigation methods, use `refetch()` to load the new scope.
 
 ## Navigation
 
@@ -380,7 +380,7 @@ implicit anchor, including its reflection on the next zone change.
 calendar.setView("week")
 calendar.gotoDate("2026-09-03")
 calendar.getVisibleRange()
-calendar.refetchEvents()
+calendar.refetch()
 calendar.prev()
 calendar.next()
 calendar.today()

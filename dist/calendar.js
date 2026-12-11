@@ -7076,7 +7076,7 @@
 
   // src/calendar-view.js
   function sameSourceScope(a, b) {
-    return a.source === b.source && a.eventSource === b.eventSource && a.backgroundSource === b.backgroundSource && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
+    return a.source === b.source && a.timeZone === b.timeZone && a.start.equals(b.start) && a.end.equals(b.end) && a.resourceIds.length === b.resourceIds.length && a.resourceIds.every((id, index) => id === b.resourceIds[index]);
   }
   function requirePositiveNumber(name, value) {
     if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
@@ -7099,6 +7099,12 @@
     }
   }
   function validateConfigOptions(options) {
+    const entries = options;
+    for (const name of ["eventSource", "backgroundSource"]) {
+      if (Object.hasOwn(entries, name)) {
+        throw new TypeError(`configure: ${name} was removed; use source`);
+      }
+    }
     const present = (name) => (name in options) && options[name] != null;
     if (present("pxPerMinute"))
       requirePositiveNumber("pxPerMinute", options.pxPerMinute);
@@ -7171,8 +7177,6 @@
     }
     const callables = [
       "source",
-      "eventSource",
-      "backgroundSource",
       "eventContent",
       "dayHeaderContent",
       "resourceHeaderContent",
@@ -7253,7 +7257,7 @@
       this.#queueRender();
       if (this.#refetchOnReconnect) {
         this.#refetchOnReconnect = false;
-        this.refetchEvents();
+        this.refetch();
       }
     }
     disconnectedCallback() {
@@ -7304,9 +7308,6 @@
     configure(options = {}) {
       validateConfigOptions(options);
       const nextConfig = { ...this.#config, ...options };
-      if (nextConfig.source != null && (nextConfig.eventSource != null || nextConfig.backgroundSource != null)) {
-        throw new TypeError("configure: source cannot be combined with eventSource or backgroundSource");
-      }
       const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
       this.#config = nextConfig;
       if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
@@ -7407,7 +7408,7 @@
       this.setAttribute("view", view);
       emitCalendarEvent(this, "calendar:viewchange", { oldView, view });
       this.#announce(`${view}, ${this.date}`);
-      this.refetchEvents();
+      this.refetch();
     }
     async gotoDate(value) {
       const next = toPlainDate(value).toString();
@@ -7418,7 +7419,7 @@
       this.setAttribute("date", next);
       emitCalendarEvent(this, "calendar:datechange", { date: toPlainDate(next) });
       this.#announce(`${this.view}, ${next}`);
-      return this.refetchEvents();
+      return this.refetch();
     }
     getVisibleRange() {
       return getViewRange(this.date, this.view, this.#dateOptions());
@@ -7519,7 +7520,7 @@
       if (this.date.toString() !== requested) {
         await this.gotoDate(requested);
       } else if (!this.getEventById(key)) {
-        await this.refetchEvents();
+        await this.refetch();
       }
       if (!this.isConnected || this.date.toString() !== requested)
         return false;
@@ -7922,9 +7923,7 @@
         ...this.getVisibleRange(),
         resourceIds: this.#resources.map((resource) => resource.id),
         timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
-        source: this.#config.source,
-        eventSource: this.#config.eventSource,
-        backgroundSource: this.#config.backgroundSource
+        source: this.#config.source
       };
     }
     #invalidateSourceScope() {
@@ -7940,9 +7939,9 @@
       if (request && !this.#sourceRequest)
         this.#announceLoading(false);
     }
-    async refetchEvents() {
-      const { source, eventSource, backgroundSource } = this.#config;
-      if (!source && !eventSource && !backgroundSource) {
+    async refetch() {
+      const { source } = this.#config;
+      if (!source) {
         this.#cancelSourceRequest();
         return;
       }
@@ -7966,27 +7965,12 @@
         cancel = () => resolve(canceledToken);
       });
       controller.signal.addEventListener("abort", cancel, { once: true });
-      const loadLegacy = async (sourceFn) => sourceFn?.(context) ?? null;
       try {
-        const result = await Promise.race([
-          canceled,
-          source ? source(context) : Promise.all([loadLegacy(eventSource), loadLegacy(backgroundSource)])
-        ]);
+        const result = await Promise.race([canceled, source(context)]);
         if (result === canceledToken || this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope())) {
           return;
         }
-        if (source) {
-          this.#publishData(result, { invalidateResources: false });
-        } else {
-          const [events, backgrounds] = result;
-          const data = {};
-          if (eventSource)
-            data.events = events;
-          if (backgroundSource) {
-            data.backgrounds = backgrounds;
-          }
-          this.#publishData(data);
-        }
+        this.#publishData(result, { invalidateResources: false });
       } catch (error) {
         if (this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope()))
           return;

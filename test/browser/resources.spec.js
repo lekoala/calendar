@@ -234,33 +234,37 @@ test("late source response never overwrites newer resource state", async ({ page
     hooks.__seen = [];
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
     calendar.configure({
-      eventSource: (/** @type {{ resourceIds: string[] }} */ { resourceIds }) => {
+      source: (/** @type {{ resourceIds: string[] }} */ { resourceIds }) => {
         if (resourceIds.includes("room-c")) {
-          return Promise.resolve([
-            {
-              id: "fast",
-              resourceId: "room-c",
-              title: "Fast",
-              start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
-              end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
-            },
-          ]);
-        }
-        return new Promise((resolve) => {
-          hooks.__releaseSlow = () =>
-            resolve([
+          return Promise.resolve({
+            events: [
               {
-                id: "slow",
-                resourceId: "room-a",
-                title: "Slow",
+                id: "fast",
+                resourceId: "room-c",
+                title: "Fast",
                 start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
                 end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
               },
-            ]);
+            ],
+          });
+        }
+        return new Promise((resolve) => {
+          hooks.__releaseSlow = () =>
+            resolve({
+              events: [
+                {
+                  id: "slow",
+                  resourceId: "room-a",
+                  title: "Slow",
+                  start: "2026-09-03T09:00:00+02:00[Europe/Brussels]",
+                  end: "2026-09-03T10:00:00+02:00[Europe/Brussels]",
+                },
+              ],
+            });
         });
       },
     });
-    calendar.refetchEvents();
+    calendar.refetch();
   });
   await page.evaluate(() => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -268,7 +272,7 @@ test("late source response never overwrites newer resource state", async ({ page
       { id: "room-b", title: "Room B" },
       { id: "room-c", title: "Room C" },
     ];
-    calendar.refetchEvents();
+    calendar.refetch();
   });
   await expect(page.locator('[data-event-id="fast"]')).toHaveCount(1);
   // The stale request resolves late and must be ignored even though its

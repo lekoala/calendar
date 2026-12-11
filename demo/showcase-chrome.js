@@ -273,7 +273,7 @@ function renderCockpit() {
   cockpit.append(
     chip(
       busy
-        ? [dot(), strong("Loading"), " from the event source"]
+        ? [dot(), strong("Loading"), " from the data source"]
         : [dot(), strong(String(inRange.length)), " bookings in view"],
     ),
     chip(upcoming
@@ -817,7 +817,7 @@ function chromeInit() {
 
     calendar.addEventListener("calendar:loaderror", (event) => {
     record(`source error: ${event.detail?.error?.message ?? "unknown"}`);
-    toast(`The event source failed: ${event.detail?.error?.message ?? "unknown"}`, "warning");
+    toast(`The data source failed: ${event.detail?.error?.message ?? "unknown"}`, "warning");
     });
 
     // Nodes are rebuilt on every render, so an overlay anchored to one has

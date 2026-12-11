@@ -90,8 +90,8 @@ to mutate canonical calendar state.
 
 ## Async data and teardown
 
-The preferred source is one callback returning a partial snapshot of
-`events`, `backgrounds` and `resources`. Present collections normalize first
+The source is one callback returning a partial snapshot of `events`,
+`backgrounds` and `resources`. Present collections normalize first
 and publish atomically; absent collections are untouched. Resources returned
 by the source do not invalidate the request that produced them: selection
 criteria belong to the application and trigger explicit refetches.

@@ -1,5 +1,9 @@
 # Migrating 0.4 → 0.5
 
+Historical version-to-version notes. In 0.6, `eventSource`/`backgroundSource`
+are removed; after applying the 0.5 semantics, continue with
+[the 0.6 migration](MIGRATION-0.6.md).
+
 0.5 makes partial event renders first-class and tightens async-source scoping.
 Two changes need an edit; the rest is additive.
 

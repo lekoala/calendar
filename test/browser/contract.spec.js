@@ -92,7 +92,7 @@ test("non-event content hooks receive the configured view", async ({ page }) => 
   );
 });
 
-test("the combined source publishes events, backgrounds and resources atomically", async ({ page }) => {
+test("the source publishes events, backgrounds and resources atomically", async ({ page }) => {
   await openDemo(page, "resources");
   const outcome = await page.evaluate(
     async ({ timed }) => {
@@ -118,7 +118,7 @@ test("the combined source publishes events, backgrounds and resources atomically
           };
         },
       });
-      await calendar.refetchEvents();
+      await calendar.refetch();
       await flush();
       return {
         calls,
@@ -141,7 +141,7 @@ test("the combined source publishes events, backgrounds and resources atomically
   });
 });
 
-test("successive combined-source responses can narrow then broaden resources", async ({ page }) => {
+test("successive source responses can narrow then broaden resources", async ({ page }) => {
   await openDemo(page, "resources");
   const outcome = await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -162,11 +162,11 @@ test("successive combined-source responses can narrow then broaden resources", a
       },
     });
 
-    await calendar.refetchEvents();
+    await calendar.refetch();
     await flush();
     const narrowed = calendar.resources.map((/** @type {any} */ resource) => resource.id);
     filter = "all";
-    await calendar.refetchEvents();
+    await calendar.refetch();
     await flush();
     return {
       narrowed,
@@ -181,7 +181,7 @@ test("successive combined-source responses can narrow then broaden resources", a
   });
 });
 
-test("an invalid combined source payload publishes no partial collection", async ({ page }) => {
+test("an invalid source payload publishes no partial collection", async ({ page }) => {
   await openDemo(page, "resources");
   const outcome = await page.evaluate(
     async ({ timed }) => {
@@ -200,7 +200,7 @@ test("an invalid combined source payload publishes no partial collection", async
           resources: [{ id: "new-resource" }],
         }),
       });
-      await calendar.refetchEvents();
+      await calendar.refetch();
       return {
         errors,
         events: calendar.events.map((/** @type {any} */ event) => event.id),
@@ -218,7 +218,7 @@ test("an invalid combined source payload publishes no partial collection", async
   });
 });
 
-test("invalid combined source failures are load errors", async ({ page }) => {
+test("invalid source failures are load errors", async ({ page }) => {
   await openDemo(page, "basic");
   const outcome = await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -231,9 +231,9 @@ test("invalid combined source failures are load errors", async ({ page }) => {
         throw new Error("unavailable");
       },
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     calendar.configure({ source: async () => null });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return { errors, busy: calendar.hasAttribute("aria-busy") };
   });
   expect(outcome).toEqual({ errors: 2, busy: false });
@@ -338,34 +338,7 @@ test("calendar:render fires after internal post-render work", async ({ page }) =
   expect(outcome.finalScrollTop).toBe(outcome.scrollTop);
 });
 
-test("a combined source can replace cleared legacy sources", async ({ page }) => {
-  await openDemo(page, "basic");
-  const outcome = await page.evaluate(async () => {
-    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
-    let sourceCalls = 0;
-    let legacyCalls = 0;
-    const source = async () => {
-      sourceCalls += 1;
-      return { events: [] };
-    };
-    const legacy = async () => {
-      legacyCalls += 1;
-      return [];
-    };
-    calendar.configure({ eventSource: legacy, backgroundSource: legacy });
-    let error = null;
-    try {
-      calendar.configure({ source, eventSource: undefined, backgroundSource: undefined });
-    } catch (caught) {
-      error = caught instanceof Error ? caught.constructor.name : String(caught);
-    }
-    await calendar.refetchEvents();
-    return { error, sourceCalls, legacyCalls };
-  });
-  expect(outcome).toEqual({ error: null, sourceCalls: 1, legacyCalls: 0 });
-});
-
-test("the combined source is mutually exclusive with legacy sources", async ({ page }) => {
+test("removed split source options are rejected instead of ignored", async ({ page }) => {
   await openDemo(page, "basic");
   const outcome = await page.evaluate(async () => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -378,21 +351,13 @@ test("the combined source is mutually exclusive with legacy sources", async ({ p
         errors.push(error instanceof Error ? error.constructor.name : String(error));
       }
     };
-    let sourceCalls = 0;
-    let legacyCalls = 0;
-    const source = async () => {
-      sourceCalls += 1;
-      return { events: [] };
-    };
-    const legacy = async () => {
-      legacyCalls += 1;
-      return [];
-    };
-    attempt(() => calendar.configure({ source, eventSource: legacy }));
-    calendar.configure({ source });
+    const legacy = async () => [];
     attempt(() => calendar.configure({ eventSource: legacy }));
-    await calendar.refetchEvents();
-    return { errors, sourceCalls, legacyCalls };
+    attempt(() => calendar.configure({ backgroundSource: legacy }));
+    attempt(() => calendar.configure({ eventSource: undefined }));
+    attempt(() => calendar.configure({ backgroundSource: null }));
+    await calendar.refetch();
+    return { errors, busy: calendar.hasAttribute("aria-busy") };
   });
-  expect(outcome).toEqual({ errors: ["TypeError", "TypeError"], sourceCalls: 1, legacyCalls: 0 });
+  expect(outcome).toEqual({ errors: ["TypeError", "TypeError", "TypeError", "TypeError"], busy: false });
 });

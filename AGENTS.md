@@ -27,10 +27,10 @@ Examples use fictitious generic resources and events.
 - A single-resource/solo time grid is first-class. Do not implement every solo view by routing through a resource renderer with one fake resource.
 - Resource scheduling is a dimension added by `resourceTimeGrid`, not the entire architecture.
 - Recurrence expansion is outside the core. The calendar consumes concrete occurrences for a visible range. RRULE support, if ever added, is an optional adapter/plugin concern.
-- Async data sources receive visible `start`, `end`, selected `resourceIds`, and an `AbortSignal`. Stale requests MUST NOT overwrite newer state.
+- Async data sources receive visible `start`, `end`, rendered `resourceIds`, and an `AbortSignal`. Stale requests MUST NOT overwrite newer state.
 - Search is outside the core. Provide navigation and reveal primitives (`gotoDate`, `scrollToTime`, `getEventById`, `revealEvent`, `reveal`) so applications can implement search.
 - Persistence and auth are outside the core. No built-in REST language, Bearer token handling, refresh token logic, WebSocket client or backend-specific endpoint map.
-- Realtime transport is outside the core. Incremental mutations (`addEvent`, `updateEvent`, `removeEvent`) and `refetchEvents` are core APIs.
+- Realtime transport is outside the core. Incremental mutations (`addEvent`, `updateEvent`, `removeEvent`) and `refetch` are core APIs.
 - Application forms/modals are outside the core. `eventclick`, `select`, context-menu and mutation events expose intent; applications own dialogs/workflows.
 - Strings rendered by the core are text. Rich rendering functions return DOM Nodes/DocumentFragments.
 - Virtualization is not a v0.x goal. Do not add it pre-emptively.
@@ -60,7 +60,7 @@ The DOM is a renderer-owned projection, even in Light DOM. Documented `data-*` a
 
 Move/resize commits are synchronous. They must not wait for server persistence inside the component. Events fall into intentions (`select`, clicks, external drops), optimistic mutations (`eventmove`, `eventresize`) and notifications (`datechange`, `viewchange`, `render`, `loading`). Do not add parallel before/after event families when `interactionPolicy` plus the existing events already express the decision.
 
-Async sources are invalidable and publish atomically. Prefer one combined `source` returning partial `{ events, backgrounds, resources }` snapshots over adding parallel source channels. Resources returned by that source must not invalidate the request that produced them; application filter criteria live outside the core and trigger explicit refetches.
+Async sources are invalidable and publish atomically. Use one combined `source` returning partial `{ events, backgrounds, resources }` snapshots; do not add parallel source channels. Resources returned by that source must not invalidate the request that produced them; application filter criteria live outside the core and trigger explicit refetches.
 
 Disconnect is teardown for interaction sessions, timers, observers and post-render work. Configuration, date/view and canonical collections survive reconnection. Any compatibility behavior that resumes async work must remain isolated and documented rather than becoming a general lifecycle pattern.
 
@@ -181,7 +181,7 @@ async ({ start, end, resourceIds, signal, calendar }) => ({
 })
 ```
 
-Prefer this combined `source`. Legacy separate `eventSource` and `backgroundSource` callbacks remain only compatibility paths for genuinely separate endpoints. Do not build a generic query language or a third resource source.
+Use this combined `source` exclusively. Separate endpoints are composed inside the callback when needed. Do not build a generic query language, parallel source channels or a third resource source.
 
 Source rules:
 

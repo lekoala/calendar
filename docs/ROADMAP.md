@@ -233,7 +233,7 @@ per render), thin checks at the gesture entry points.
   case §8.
 
 Lean guardrail: composes existing pieces only (`gotoDate`, async
-`refetchEvents()`, `scrollToTime()`, `afterRender`). No load-tracking
+`refetch()`, `scrollToTime()`, `afterRender`). No load-tracking
 subsystem, no retry logic.
 
 ## Milestone 15 — previewRange (shipped)

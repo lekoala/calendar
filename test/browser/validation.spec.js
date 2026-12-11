@@ -133,31 +133,32 @@ test("a malformed source payload fires loaderror and preserves current events", 
     calendar.addEventListener("calendar:loaderror", () => {
       loadErrors += 1;
     });
-    // A single object instead of an array must not silently clear state.
-    calendar.configure({ eventSource: async () => ({ id: "single", ...timed }) });
-    await calendar.refetchEvents();
+    // A non-array collection must not silently clear state.
+    calendar.configure({ source: async () => ({ events: /** @type {any} */ ({ id: "single", ...timed }) }) });
+    await calendar.refetch();
     // Duplicate ids inside a source payload are rejected the same way.
     calendar.configure({
-      eventSource: async () => [
-        { id: "dup", ...timed },
-        { id: "dup", ...timed },
-      ],
+      source: async () => ({
+        events: [
+          { id: "dup", ...timed },
+          { id: "dup", ...timed },
+        ],
+      }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     // A source that forgets its return value is a load error, not an empty
     // result: null/undefined must never clear current events. (Assigning
     // `calendar.events = null` directly is the intentional clear.)
-    calendar.configure({ eventSource: async () => null });
-    await calendar.refetchEvents();
-    calendar.configure({ eventSource: async () => undefined });
-    await calendar.refetchEvents();
+    calendar.configure({ source: async () => /** @type {any} */ (null) });
+    await calendar.refetch();
+    calendar.configure({ source: async () => /** @type {any} */ (undefined) });
+    await calendar.refetch();
     // Both collections normalize before either publishes: a valid empty
     // events payload must not land when the background payload is invalid.
     calendar.configure({
-      eventSource: async () => [],
-      backgroundSource: async () => null,
+      source: async () => ({ events: [], backgrounds: /** @type {any} */ (null) }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return { loadErrors, ids: calendar.events.map((/** @type {any} */ event) => event.id) };
   }, TIMED);
   expect(outcome.loadErrors).toBe(5);

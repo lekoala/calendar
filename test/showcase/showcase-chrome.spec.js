@@ -69,7 +69,7 @@ test("the search palette reveals a loaded event on its date", async ({ page }) =
   await page.click("#search-toggle");
   await expect(page.locator("#search-dialog")).toBeVisible();
   // `<combo-box>` enhances a real `input list`, and its suggestions come from
-  // an async `load(query, { signal })` - the same shape as `eventSource`.
+  // an async `load(query, { signal })` - the same abort-aware style as the calendar source.
   await page.fill("#tools-search", "live sync");
   await expect(page.locator('.cb-option:has-text("Live sync")')).toBeVisible();
   // "Live sync" is seeded on the next opening day, whichever weekday that is.
