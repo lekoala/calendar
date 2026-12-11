@@ -80,6 +80,13 @@ contract changes and adoption path.
 * `calendar:render` now fires after internal post-insertion work (focus
   restoration, announcements and aging timers), making it a render-completion
   notification rather than a hook inside renderer cleanup.
+* Time-grid segment derivation now projects each timed range once per render
+  and distributes it to rendered resource/date columns in one pass instead of
+  rescanning every event for every column. Batch rendering and one-shot
+  preview/list slicing share the same wall-clock/DST implementation.
+  `bun run bench:time-grid` provides a reproducible model benchmark at tens,
+  hundreds and thousands of events; no persistent cache or invalidation
+  mechanism is added.
 * Optimistic mutation reverts use canonical object identity instead of a
   parallel placement-ticket mechanism. Every write creates a fresh object,
   including a revert, so stale reverts remain no-ops in deletion, refetch,

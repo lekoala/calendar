@@ -59,12 +59,73 @@ export declare function instantRangeOf(start: unknown, end: unknown, timeZone: s
     end: Temporal.ZonedDateTime;
 };
 /**
+ * Wall-clock minutes from midnight for a plain time or date-time.
+ *
+ * @param {Temporal.PlainTime | Temporal.PlainDateTime} time
+ * @returns {number}
+ */
+export declare function wallTimeMinutes(time: Temporal.PlainTime | Temporal.PlainDateTime): number;
+/**
  * Wall-clock minutes from midnight for a zoned value.
  *
  * @param {Temporal.ZonedDateTime} zoned
  * @returns {number}
  */
 export declare function wallMinutes(zoned: Temporal.ZonedDateTime): number;
+export type ProjectedRange = {
+    startZoned: Temporal.ZonedDateTime;
+    endZoned: Temporal.ZonedDateTime;
+    startKey: number;
+    endKey: number;
+    startWall: number;
+    endWall: number;
+};
+/**
+ * @typedef {object} ProjectedRange
+ * @property {Temporal.ZonedDateTime} startZoned
+ * @property {Temporal.ZonedDateTime} endZoned
+ * @property {number} startKey
+ * @property {number} endKey
+ * @property {number} startWall
+ * @property {number} endWall
+ */
+/**
+ * Dense numeric key for ordering and indexing ISO civil dates without paying
+ * for a string projection in every render.
+ *
+ * @param {Temporal.PlainDate | Temporal.PlainDateTime} date
+ * @returns {number}
+ */
+export declare function civilDateKey(date: Temporal.PlainDate | Temporal.PlainDateTime): number;
+/**
+ * Project one timed range into the render zone once. Slicing individual
+ * columns then only compares numeric date keys and wall-minute projections.
+ *
+ * @param {{ start: unknown, end: unknown }} range
+ * @param {string} timeZone
+ * @returns {ProjectedRange | null}
+ */
+export declare function projectRange(range: {
+    start: unknown;
+    end: unknown;
+}, timeZone: string): ProjectedRange | null;
+/**
+ * Slice an already projected range onto one civil date key, clipped to the
+ * visible slot range. Returns `null` when the visible slice has no positive
+ * duration.
+ *
+ * @param {ProjectedRange} range
+ * @param {number} dateKey
+ * @param {{ slotMin: number, slotMax: number }} options
+ * @returns {{ start: number, end: number } | null}
+ */
+export declare function sliceProjectedRangeForDay(range: ProjectedRange, dateKey: number, options: {
+    slotMin: number;
+    slotMax: number;
+}): {
+    start: number;
+    end: number;
+} | null;
 /**
  * Slice a [start, end) range onto one civil date, clipped to the visible
  * slot range. Returns `null` when the visible slice has no positive

@@ -8,6 +8,7 @@ import {
   sliceRangeForDay,
   sliceTimedEventForDay,
   toZonedDateTime,
+  wallMinutes,
 } from "../../src/core/slicing.js";
 
 const ZONE = "Europe/Brussels";
@@ -123,6 +124,13 @@ test("ambiguous fall-back hour resolves via offset", () => {
   assert.notEqual(first.epochMilliseconds, second.epochMilliseconds);
   assert.equal(first.toPlainTime().toString().slice(0, 5), "02:30");
   assert.equal(second.toPlainTime().toString().slice(0, 5), "02:30");
+});
+
+test("wallMinutes keeps fractional seconds and repeated-hour offsets", () => {
+  const zoned = toZonedDateTime("2026-09-07T10:15:30.123+02:00[Europe/Brussels]", ZONE);
+  assert.ok(Math.abs(wallMinutes(zoned) - 615.50205) < 1e-9);
+  assert.equal(wallMinutes(toZonedDateTime("2026-10-25T02:30:00+02:00[Europe/Brussels]", ZONE)), 150);
+  assert.equal(wallMinutes(toZonedDateTime("2026-10-25T02:30:00+01:00[Europe/Brussels]", ZONE)), 150);
 });
 
 test("ZonedDateTime instances are projected into the calendar zone", () => {

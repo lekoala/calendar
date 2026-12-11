@@ -110,9 +110,14 @@ separate explicit operations.
 
 Nothing in the core scheduling model requires React/Svelte/Vue. A framework can make state reconciliation convenient, but a calendar with a bounded visible set can use explicit state + keyed DOM reconciliation.
 
-The timed grid derives each column's clipped segments and positions before
-rendering it. Pointer and native external placement share a controller that
-uses the grid's hit tests.
+The timed grid derives the clipped segments and positions of all rendered
+columns in one pass before rendering them. Temporal boundaries are projected
+once per range and render, then written directly to their resource/date
+columns; no persistent cache or indexed store is involved. One-shot slicing
+for previews and list rows composes the same projection primitives, so there
+is only one wall-clock/DST slicing implementation. The reproducible model
+benchmark is `bun run bench:time-grid`. Pointer and native external placement
+share a controller that uses the grid's hit tests.
 
 Month chips reconcile in place when only an existing event is updated.
 Time-grid segments use the same identity rule for `updateEvent()` renders:
