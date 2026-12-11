@@ -119,14 +119,24 @@ is only one wall-clock/DST slicing implementation. The reproducible model
 benchmark is `bun run bench:time-grid`. Pointer and native external placement
 share a controller that uses the grid's hit tests.
 
-Month chips reconcile in place when only an existing event is updated.
-Time-grid segments use the same identity rule for `updateEvent()` renders:
+Month, list and time-grid renderers expose one ownership shape:
+`{ fragment, update(state), dispose() }`. The element therefore tracks one
+active renderer instead of renderer-specific update and teardown slots.
+`update` is the narrow same-structure seam for `updateEvent()`; returning
+`false` means the next render rebuilds, which is currently always the case
+for list. Month chips and time-grid segments reconcile by canonical identity:
 unchanged segments keep their node, custom content and focus, while the
 changed event is recreated. The grid shell stays mounted. Structural all-day
 changes, add/remove mutations, refetches and navigation still rebuild the
 whole view. When a node is replaced, the element restores focus by segment
 key; when the node under an active gesture is replaced, the gesture is
 disposed explicitly before removal.
+
+Each rendered time-grid column is one record tying its date/resource
+coordinate, body element and latest derived model together. Hit testing,
+external placement, the now indicator and neighbor snapping all read that
+record, so incremental updates refresh the model without parallel column,
+body and slice arrays drifting apart.
 
 ## View state
 

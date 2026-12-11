@@ -115,7 +115,7 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
  * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
  * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
- * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean, dispose: () => void }}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export function renderTimeGrid({
   dates,
@@ -159,8 +159,8 @@ export function renderTimeGrid({
 
   /** @param {number} clientX @returns {number} */
   const columnIndexAtX = (clientX) => {
-    for (let index = 0; index < bodies.length; index += 1) {
-      const rect = bodies[index].body.getBoundingClientRect();
+    for (let index = 0; index < columnStates.length; index += 1) {
+      const rect = columnStates[index].body.getBoundingClientRect();
       if (clientX >= rect.left && clientX < rect.right) return index;
     }
     return -1;
@@ -487,13 +487,11 @@ export function renderTimeGrid({
   axis.style.gridColumn = "1";
   axis.style.gridRow = showAllDay ? "3" : "2";
 
-  /** @type {Array<{ column: TimeGridColumn, body: HTMLDivElement }>} */
-  const bodies = [];
-  // Per-column slice boundaries feeding neighbor snapping. Parallel to
-  // `columns`/`bodies`; derived once before rendering and consumed by pointer
-  // handlers that run after the column loop finished.
-  /** @type {ReturnType<typeof deriveTimedColumns>} */
-  const columnSlices = [];
+  // One rendered-column record owns the date/resource coordinate, DOM body
+  // and latest model together. Pointer handlers read this live object, so in-place updates
+  // refresh neighbor magnetism without a parallel array.
+  /** @type {Array<{ column: TimeGridColumn, body: HTMLDivElement, model: ReturnType<typeof deriveTimedColumns>[number] }>} */
+  const columnStates = [];
 
   /**
    * Neighbor boundaries of one column, optionally excluding a dragged or
@@ -504,7 +502,7 @@ export function renderTimeGrid({
    * @returns {number[]}
    */
   function columnEdges(index, excludeId = null) {
-    const slices = columnSlices[index];
+    const slices = columnStates[index]?.model;
     if (!slices) return [];
     const edges = [];
     for (const item of slices.events) {
@@ -538,9 +536,9 @@ export function renderTimeGrid({
    */
   function gridHit(clientX, clientY) {
     const body = elementAtPoint(root, clientX, clientY)?.closest(".cv-day-body");
-    const index = bodies.findIndex((entry) => entry.body === body);
+    const index = columnStates.findIndex((entry) => entry.body === body);
     if (index < 0) return null;
-    const target = bodies[index];
+    const target = columnStates[index];
     const hit = columnHit(target.column, target.body, clientX, clientY);
     return hit ? { ...hit, column: index } : null;
   }
@@ -730,8 +728,8 @@ export function renderTimeGrid({
         target?.focus();
         return;
       }
-      const bodyIndex = bodies.findIndex((entry) => entry.body === currentBody);
-      const target = bodies[bodyIndex + (key === "ArrowRight" ? 1 : -1)];
+      const bodyIndex = columnStates.findIndex((entry) => entry.body === currentBody);
+      const target = columnStates[bodyIndex + (key === "ArrowRight" ? 1 : -1)];
       if (!target) return;
       const peers = focusableEvents(target.body);
       if (peers.length === 0) return;
@@ -1030,7 +1028,7 @@ export function renderTimeGrid({
       /** @param {NonNullable<ReturnType<typeof gridHit>>} hit */
       function dragTarget(hit) {
         const raw = hit.minutes - grabOffset;
-        const target = bodies[hit.column];
+        const target = columnStates[hit.column];
         const start = Math.min(
           Math.max(magnetOrSnap(raw, "floor", columnEdges(hit.column, event.id)), startMinutes),
           endMinutes - duration,
@@ -1173,14 +1171,12 @@ export function renderTimeGrid({
 
     return node;
   }
-  columnSlices.push(
-    ...deriveTimedColumns(columns, events, backgrounds, {
-      timeZone,
-      slotMin: startMinutes,
-      slotMax: endMinutes,
-      pxPerMinute,
-    }),
-  );
+  const initialModels = deriveTimedColumns(columns, events, backgrounds, {
+    timeZone,
+    slotMin: startMinutes,
+    slotMax: endMinutes,
+    pxPerMinute,
+  });
   for (let columnIndex = 0; columnIndex < columns.length; columnIndex += 1) {
     const column = columns[columnIndex];
     const day = document.createElement("section");
@@ -1201,7 +1197,7 @@ export function renderTimeGrid({
       body.append(line);
     }
 
-    const model = columnSlices[columnIndex];
+    const model = initialModels[columnIndex];
 
     for (const { background, geometry } of model.backgrounds) {
       const node = document.createElement("div");
@@ -1439,7 +1435,7 @@ export function renderTimeGrid({
     }
 
     day.append(body);
-    bodies.push({ column, body });
+    columnStates.push({ column, body, model });
     root.append(day);
   }
 
@@ -1480,11 +1476,10 @@ export function renderTimeGrid({
   }
 
   /**
-   * @param {import("../core/model.js").NormalizedEvent[]} nextEvents
-   * @param {Temporal.ZonedDateTime} nextNow
+   * @param {import("./dom.js").RendererState} state
    * @returns {boolean} false when a full render is required
    */
-  function update(nextEvents, nextNow) {
+  function update({ events: nextEvents, now: nextNow }) {
     const previousAllDay = new Map(
       previousEvents.filter((item) => item.allDay === true).map((item) => [item.id, item]),
     );
@@ -1506,9 +1501,8 @@ export function renderTimeGrid({
       pxPerMinute,
     });
 
-    for (let index = 0; index < columns.length; index += 1) {
-      const column = columns[index];
-      const body = bodies[index].body;
+    for (let index = 0; index < columnStates.length; index += 1) {
+      const { column, body } = columnStates[index];
       // Overlays (hover, preview, gesture ghosts) sit after the event block.
       // This one can disappear during the pass itself when the gesture's own
       // event is rebuilt, so it is only trusted while still attached.
@@ -1517,9 +1511,9 @@ export function renderTimeGrid({
           ":scope > :is(.cv-hover, .cv-select-ghost, .cv-preview, .cv-external-ghost, .cv-drag-mirror)",
         ) ?? null;
       const model = models[index];
-      // Handlers already installed read this array for neighbor magnetism, so
-      // an in-place update must refresh it instead of capturing stale edges.
-      columnSlices[index] = model;
+      // Handlers already installed read this live model for neighbor
+      // magnetism, so an in-place update must replace it atomically.
+      columnStates[index].model = model;
 
       // Walk the model backwards and insert each rebuilt node before its
       // already-placed successor. Kept nodes are never moved: a DOM move
@@ -1579,7 +1573,7 @@ export function renderTimeGrid({
     const preview = host.getPreview();
     if (!preview) return;
     const sliceOptions = { timeZone, slotMin: startMinutes, slotMax: endMinutes };
-    for (const { column, body } of bodies) {
+    for (const { column, body } of columnStates) {
       if (!eventBelongsToColumn(preview, column)) continue;
       const slice = sliceTimedEventForDay(preview, column.date, sliceOptions);
       if (!slice) continue;
@@ -1609,8 +1603,7 @@ export function renderTimeGrid({
     bindExternalPlacement({
       root,
       lane,
-      columns,
-      bodies,
+      bodies: columnStates,
       columnIndexAtX,
       gridHit,
       startMinutes,
@@ -1625,7 +1618,7 @@ export function renderTimeGrid({
 
   host.setNowIndicatorCleanup(
     startNowIndicator({
-      bodies,
+      bodies: columnStates,
       timeZone,
       slotMin: startMinutes,
       slotMax: endMinutes,

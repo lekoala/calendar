@@ -459,12 +459,8 @@ export class CalendarViewElement extends HTMLElement {
   #warnedView = null;
   #renderQueued = false;
   #replaceRender = false;
-  /** @type {ReturnType<typeof renderMonthGrid>["update"] | null} */
-  #updateMonth = null;
-  /** @type {ReturnType<typeof renderTimeGrid>["update"] | null} */
-  #updateTimeGrid = null;
-  /** @type {ReturnType<typeof renderTimeGrid>["dispose"] | null} */
-  #disposeTimeGrid = null;
+  /** @type {{ kind: ReturnType<typeof getViewRenderer>, instance: import("./render/dom.js").CalendarRenderer } | null} */
+  #activeRenderer = null;
   #interactionRevision = 0;
   /**
    * Post-render callbacks, drained once the pending render inserted its
@@ -511,10 +507,8 @@ export class CalendarViewElement extends HTMLElement {
   }
 
   disconnectedCallback() {
-    this.#updateMonth = null;
-    this.#updateTimeGrid = null;
-    this.#disposeTimeGrid?.();
-    this.#disposeTimeGrid = null;
+    this.#activeRenderer?.instance.dispose();
+    this.#activeRenderer = null;
     this.#stopHeaderObservation?.();
     this.#stopHeaderObservation = null;
     this.#stopNowIndicator?.();
@@ -1777,11 +1771,8 @@ export class CalendarViewElement extends HTMLElement {
       this.getAttribute("slot-max") ?? "",
       DEFAULTS,
     );
-    // `configure()` validates at entry; these fallbacks only keep a bad
-    // value that somehow reached state from wedging the render loop.
-    const positiveOr = (/** @type {unknown} */ value, /** @type {number} */ fallback) =>
-      typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-    const monthLimit = this.#config.monthEventLimit ?? 3;
+    // `configure()` validates these numeric fields at entry and `#config` is
+    // private, so render reads the validated value or its default directly.
     return {
       timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
       locale: this.#resolveLocale(),
@@ -1789,11 +1780,11 @@ export class CalendarViewElement extends HTMLElement {
       editable: this.#config.editable,
       slotMin: bounds.slotMin,
       slotMax: bounds.slotMax,
-      slotLabelInterval: positiveOr(this.#config.slotLabelInterval, DEFAULTS.slotLabelInterval),
-      pxPerMinute: positiveOr(this.#config.pxPerMinute, DEFAULTS.pxPerMinute),
+      slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
+      pxPerMinute: this.#config.pxPerMinute ?? DEFAULTS.pxPerMinute,
       snapDuration: this.#config.snapDuration ?? DEFAULTS.snapDuration,
       defaultTimedEventDuration: this.#config.defaultTimedEventDuration ?? DEFAULTS.defaultTimedEventDuration,
-      monthEventLimit: Number.isInteger(monthLimit) && monthLimit >= 0 ? monthLimit : 3,
+      monthEventLimit: this.#config.monthEventLimit ?? 3,
       monthEventOrder: this.#config.monthEventOrder,
       allDaySlot: this.#config.allDaySlot ?? true,
     };
@@ -1824,17 +1815,11 @@ export class CalendarViewElement extends HTMLElement {
     const focusOwner =
       active instanceof Element && this.contains(active) ? active.closest("[data-focus-key]") : null;
     const focusKey = focusOwner instanceof HTMLElement ? (focusOwner.dataset.focusKey ?? null) : null;
-    const updateMonth = !replace && renderer === "month" ? this.#updateMonth : null;
-    const updateTimeGrid = !replace && renderer === "timeGrid" ? this.#updateTimeGrid : null;
+    const activeRenderer =
+      !replace && this.#activeRenderer?.kind === renderer ? this.#activeRenderer.instance : null;
     // A partial render keeps the scroller, sticky headers, now indicator and
     // external placement alive. Only a full rebuild owns their teardown.
-    let partial = false;
-    if (updateMonth) {
-      updateMonth(this.#events, now);
-      partial = true;
-    } else if (updateTimeGrid) {
-      partial = updateTimeGrid(this.#events, now);
-    }
+    let partial = activeRenderer?.update({ events: this.#events, now }) === true;
     if (!partial) {
       this.#stopHeaderObservation?.();
       this.#stopHeaderObservation = null;
@@ -1842,10 +1827,8 @@ export class CalendarViewElement extends HTMLElement {
       this.#stopNowIndicator = null;
       this.#externalDropTarget?.clear();
       this.#externalDropTarget = null;
-      this.#disposeTimeGrid?.();
-      this.#disposeTimeGrid = null;
-      this.#updateTimeGrid = null;
-      this.#updateMonth = null;
+      this.#activeRenderer?.instance.dispose();
+      this.#activeRenderer = null;
       const scroll = this.querySelector(".cv-scroller");
       const scrollTop = scroll?.scrollTop ?? 0;
       const scrollLeft = scroll?.scrollLeft ?? 0;
@@ -1878,21 +1861,21 @@ export class CalendarViewElement extends HTMLElement {
             this.checkInteraction(input),
         });
         scroller.append(month.fragment);
-        this.#updateMonth = month.update;
+        this.#activeRenderer = { kind: "month", instance: month };
       } else if (renderer === "list") {
-        scroller.append(
-          renderList({
-            dates,
-            view: /** @type {import("./render/dom.js").CalendarView} */ (this.view),
-            events: this.#events,
-            backgrounds: listedBackgrounds(this.#backgrounds, this.#config.listBackgrounds),
-            options,
-            now,
-            eventContent: this.#config.eventContent,
-            dayHeaderContent: this.#config.dayHeaderContent,
-            backgroundContent: this.#config.backgroundContent,
-          }),
-        );
+        const list = renderList({
+          dates,
+          view: /** @type {import("./render/dom.js").CalendarView} */ (this.view),
+          events: this.#events,
+          backgrounds: listedBackgrounds(this.#backgrounds, this.#config.listBackgrounds),
+          options,
+          now,
+          eventContent: this.#config.eventContent,
+          dayHeaderContent: this.#config.dayHeaderContent,
+          backgroundContent: this.#config.backgroundContent,
+        });
+        scroller.append(list.fragment);
+        this.#activeRenderer = { kind: "list", instance: list };
       } else {
         const grid = renderTimeGrid({
           dates,
@@ -1931,8 +1914,7 @@ export class CalendarViewElement extends HTMLElement {
           slotLabelContent: this.#config.slotLabelContent,
         });
         scroller.append(grid.fragment);
-        this.#updateTimeGrid = grid.update;
-        this.#disposeTimeGrid = grid.dispose;
+        this.#activeRenderer = { kind: "timeGrid", instance: grid };
       }
       this.append(scroller);
       this.#stopHeaderObservation = observeStickyHeaders(scroller);

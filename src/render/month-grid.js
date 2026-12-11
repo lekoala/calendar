@@ -38,7 +38,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  *   resourceId: string | null,
  *   allDay?: boolean,
  * }) => import("../core/policy.js").PolicyDecision} [input.checkInteraction] synchronous policy gate for the day selection
- * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => void }}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export function renderMonthGrid({
   weeks,
@@ -220,14 +220,12 @@ export function renderMonthGrid({
     root.append(row);
   }
 
-  /**
-   * @param {import("../core/model.js").NormalizedEvent[]} events
-   * @param {Temporal.ZonedDateTime} now
-   */
-  const update = (events, now) => {
+  /** @param {import("./dom.js").RendererState} state */
+  const update = ({ events, now }) => {
     for (const updateDay of updateDays) updateDay(events, now);
+    return true;
   };
-  update(events, renderNow);
+  update({ events, now: renderNow });
   fragment.append(root);
-  return { fragment, update };
+  return { fragment, update, dispose: () => {} };
 }
