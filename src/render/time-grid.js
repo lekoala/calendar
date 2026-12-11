@@ -20,7 +20,7 @@ import {
 } from "../core/resources.js";
 import { describeEvent, sliceTimedEventForDay, toZonedDateTime } from "../core/slicing.js";
 import { temporalState } from "../core/temporal.js";
-import { deriveTimedColumn } from "../core/time-grid-model.js";
+import { deriveTimedColumns } from "../core/time-grid-model.js";
 import { createAllDayLane } from "./all-day-lane.js";
 import { createAutoscroller } from "./autoscroll.js";
 import { applyContent, dispatchContextMenu, elementAtPoint, emitCalendarEvent } from "./dom.js";
@@ -490,9 +490,9 @@ export function renderTimeGrid({
   /** @type {Array<{ column: TimeGridColumn, body: HTMLDivElement }>} */
   const bodies = [];
   // Per-column slice boundaries feeding neighbor snapping. Parallel to
-  // `columns`/`bodies`; filled during the column loop, consumed by pointer
-  // handlers that all run after the loop finished.
-  /** @type {Array<ReturnType<typeof deriveTimedColumn>>} */
+  // `columns`/`bodies`; derived once before rendering and consumed by pointer
+  // handlers that run after the column loop finished.
+  /** @type {ReturnType<typeof deriveTimedColumns>} */
   const columnSlices = [];
 
   /**
@@ -1173,6 +1173,14 @@ export function renderTimeGrid({
 
     return node;
   }
+  columnSlices.push(
+    ...deriveTimedColumns(columns, events, backgrounds, {
+      timeZone,
+      slotMin: startMinutes,
+      slotMax: endMinutes,
+      pxPerMinute,
+    }),
+  );
   for (let columnIndex = 0; columnIndex < columns.length; columnIndex += 1) {
     const column = columns[columnIndex];
     const day = document.createElement("section");
@@ -1193,13 +1201,7 @@ export function renderTimeGrid({
       body.append(line);
     }
 
-    const model = deriveTimedColumn(column, events, backgrounds, {
-      timeZone,
-      slotMin: startMinutes,
-      slotMax: endMinutes,
-      pxPerMinute,
-    });
-    columnSlices.push(model);
+    const model = columnSlices[columnIndex];
 
     for (const { background, geometry } of model.backgrounds) {
       const node = document.createElement("div");
@@ -1497,6 +1499,12 @@ export function renderTimeGrid({
     previousEvents = nextEvents;
     renderNow = nextNow;
     const nextNodes = new Map();
+    const models = deriveTimedColumns(columns, nextEvents, backgrounds, {
+      timeZone,
+      slotMin: startMinutes,
+      slotMax: endMinutes,
+      pxPerMinute,
+    });
 
     for (let index = 0; index < columns.length; index += 1) {
       const column = columns[index];
@@ -1508,12 +1516,7 @@ export function renderTimeGrid({
         body.querySelector(
           ":scope > :is(.cv-hover, .cv-select-ghost, .cv-preview, .cv-external-ghost, .cv-drag-mirror)",
         ) ?? null;
-      const model = deriveTimedColumn(column, nextEvents, backgrounds, {
-        timeZone,
-        slotMin: startMinutes,
-        slotMax: endMinutes,
-        pxPerMinute,
-      });
+      const model = models[index];
       // Handlers already installed read this array for neighbor magnetism, so
       // an in-place update must refresh it instead of capturing stale edges.
       columnSlices[index] = model;

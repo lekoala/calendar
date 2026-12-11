@@ -59,6 +59,13 @@ export declare function instantRangeOf(start: unknown, end: unknown, timeZone: s
     end: Temporal.ZonedDateTime;
 };
 /**
+ * Wall-clock minutes from midnight for a plain time or date-time.
+ *
+ * @param {Temporal.PlainTime | Temporal.PlainDateTime} time
+ * @returns {number}
+ */
+export declare function wallTimeMinutes(time: Temporal.PlainTime | Temporal.PlainDateTime): number;
+/**
  * Wall-clock minutes from midnight for a zoned value.
  *
  * @param {Temporal.ZonedDateTime} zoned

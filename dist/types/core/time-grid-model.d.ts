@@ -1,12 +1,27 @@
+import { Temporal } from "temporal-polyfill";
+export type ProjectedRange = {
+    startZoned: Temporal.ZonedDateTime;
+    endZoned: Temporal.ZonedDateTime;
+    startKey: number;
+    endKey: number;
+    startWall: number;
+    endWall: number;
+};
 /**
- * Clip timed ranges to one column and compute their positions before painting.
+ * Clip timed ranges to every column in one pass over events and backgrounds.
  *
- * @param {import("./resources.js").TimeGridColumn} column
+ * The renderer used to ask every column to scan the complete collections.
+ * This derivation instead indexes the rendered dates/resources once, projects
+ * each Temporal boundary once, then writes each overlapping slice directly
+ * into its target columns. Input order inside every column is unchanged,
+ * which keeps layout ties deterministic.
+ *
+ * @param {import("./resources.js").TimeGridColumn[]} columns
  * @param {import("./model.js").NormalizedEvent[]} events
  * @param {import("./model.js").NormalizedBackground[]} backgrounds
  * @param {{ timeZone: string, slotMin: number, slotMax: number, pxPerMinute: number }} options
  */
-export declare function deriveTimedColumn(column: import("./resources.js").TimeGridColumn, events: import("./model.js").NormalizedEvent[], backgrounds: import("./model.js").NormalizedBackground[], options: {
+export declare function deriveTimedColumns(columns: import("./resources.js").TimeGridColumn[], events: import("./model.js").NormalizedEvent[], backgrounds: import("./model.js").NormalizedBackground[], options: {
     timeZone: string;
     slotMin: number;
     slotMax: number;
@@ -26,13 +41,13 @@ export declare function deriveTimedColumn(column: import("./resources.js").TimeG
         };
     }[];
     backgrounds: {
+        background: import("./model.js").NormalizedBackground;
         start: number;
         end: number;
-        background: Readonly<Required<Pick<import("./model.js").CalendarBackground, "allDay" | "classNames" | "extendedProps" | "id">> & import("./model.js").CalendarBackground>;
         geometry: {
             top: number;
             height: number;
         };
     }[];
-};
+}[];
 //# sourceMappingURL=time-grid-model.d.ts.map

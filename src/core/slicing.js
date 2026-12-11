@@ -33,7 +33,7 @@ import { formatClock, toPlainDate } from "./dates.js";
  */
 export function toZonedDateTime(value, timeZone) {
   if (value instanceof Temporal.ZonedDateTime) {
-    return value.withTimeZone(timeZone);
+    return value.timeZoneId === timeZone ? value : value.withTimeZone(timeZone);
   }
   if (typeof value === "string") {
     return Temporal.ZonedDateTime.from(value).withTimeZone(timeZone);
@@ -67,14 +67,23 @@ export function instantRangeOf(start, end, timeZone) {
 }
 
 /**
+ * Wall-clock minutes from midnight for a plain time or date-time.
+ *
+ * @param {Temporal.PlainTime | Temporal.PlainDateTime} time
+ * @returns {number}
+ */
+export function wallTimeMinutes(time) {
+  return time.hour * 60 + time.minute + time.second / 60 + time.millisecond / 60000;
+}
+
+/**
  * Wall-clock minutes from midnight for a zoned value.
  *
  * @param {Temporal.ZonedDateTime} zoned
  * @returns {number}
  */
 export function wallMinutes(zoned) {
-  const time = zoned.toPlainTime();
-  return time.hour * 60 + time.minute + time.second / 60 + time.millisecond / 60000;
+  return wallTimeMinutes(zoned.toPlainTime());
 }
 
 /**

@@ -4018,7 +4018,7 @@
   // src/core/slicing.js
   function toZonedDateTime(value, timeZone) {
     if (value instanceof Temporal2.ZonedDateTime) {
-      return value.withTimeZone(timeZone);
+      return value.timeZoneId === timeZone ? value : value.withTimeZone(timeZone);
     }
     if (typeof value === "string") {
       return Temporal2.ZonedDateTime.from(value).withTimeZone(timeZone);
@@ -4037,9 +4037,11 @@
     };
     return { start: project(start), end: project(end) };
   }
-  function wallMinutes(zoned) {
-    const time = zoned.toPlainTime();
+  function wallTimeMinutes(time) {
     return time.hour * 60 + time.minute + time.second / 60 + time.millisecond / 60000;
+  }
+  function wallMinutes(zoned) {
+    return wallTimeMinutes(zoned.toPlainTime());
   }
   function sliceRangeForDay({ start, end, date, timeZone, slotMin, slotMax }) {
     const day = toPlainDate(date);
@@ -4936,33 +4938,65 @@
   }
 
   // src/core/time-grid-model.js
-  function deriveTimedColumn(column, events, backgrounds, options) {
-    const dayEvents = [];
-    for (const event of events) {
-      if (event.allDay === true || !eventBelongsToColumn(event, column))
-        continue;
-      const slice = sliceTimedEventForDay(event, column.date, options);
-      if (slice)
-        dayEvents.push({ event, ...slice });
+  function plainDateKey(date) {
+    const isoDate = date.calendarId === "iso8601" ? date : date.withCalendar("iso8601");
+    return isoDate.year * 1e4 + isoDate.month * 100 + isoDate.day;
+  }
+  function lowerBound(keys, target) {
+    let low = 0;
+    let high = keys.length;
+    while (low < high) {
+      const middle = low + high >> 1;
+      if (keys[middle] < target)
+        low = middle + 1;
+      else
+        high = middle;
     }
-    const dayBackgrounds = [];
-    for (const background of backgrounds) {
-      if (background.allDay === true || !backgroundAppliesToColumn(background, column))
-        continue;
-      const slice = sliceTimedEventForDay(background, column.date, options);
-      if (!slice)
-        continue;
-      const geometry = eventGeometry({
-        startMinutes: slice.start,
-        endMinutes: slice.end,
-        dayStartMinutes: options.slotMin,
-        pxPerMinute: options.pxPerMinute,
-        gap: 0
-      });
-      dayBackgrounds.push({ background, ...slice, geometry });
+    return low;
+  }
+  function upperBound(keys, target) {
+    let low = 0;
+    let high = keys.length;
+    while (low < high) {
+      const middle = low + high >> 1;
+      if (keys[middle] <= target)
+        low = middle + 1;
+      else
+        high = middle;
     }
+    return low;
+  }
+  function projectRange(range, timeZone) {
+    const startZoned = toZonedDateTime(range.start, timeZone);
+    const endZoned = toZonedDateTime(range.end, timeZone);
+    if (Temporal2.ZonedDateTime.compare(endZoned, startZoned) <= 0)
+      return null;
+    const startPlain = startZoned.toPlainDateTime();
+    const endPlain = endZoned.toPlainDateTime();
     return {
-      events: layoutEvents(dayEvents).map((item) => ({
+      startZoned,
+      endZoned,
+      startKey: plainDateKey(startPlain),
+      endKey: plainDateKey(endPlain),
+      startWall: wallTimeMinutes(startPlain),
+      endWall: wallTimeMinutes(endPlain)
+    };
+  }
+  function sliceProjectedRangeForDay(range, dateKey, options) {
+    const startWall = dateKey === range.startKey ? range.startWall : options.slotMin;
+    let endWall = dateKey === range.endKey ? range.endWall : options.slotMax;
+    if (endWall <= startWall && dateKey === range.startKey && dateKey === range.endKey) {
+      endWall = startWall + range.startZoned.until(range.endZoned).total({ unit: "minutes" });
+    }
+    const clippedStart = Math.max(options.slotMin, startWall);
+    const clippedEnd = Math.min(options.slotMax, endWall);
+    if (clippedEnd <= clippedStart)
+      return null;
+    return { start: clippedStart, end: clippedEnd };
+  }
+  function finishTimedColumns(columnData, options) {
+    return columnData.map(({ events, backgrounds }) => ({
+      events: layoutEvents(events).map((item) => ({
         ...item,
         geometry: eventGeometry({
           startMinutes: item.start,
@@ -4971,8 +5005,91 @@
           pxPerMinute: options.pxPerMinute
         })
       })),
-      backgrounds: dayBackgrounds
+      backgrounds: backgrounds.map((item) => ({
+        ...item,
+        geometry: eventGeometry({
+          startMinutes: item.start,
+          endMinutes: item.end,
+          dayStartMinutes: options.slotMin,
+          pxPerMinute: options.pxPerMinute,
+          gap: 0
+        })
+      }))
+    }));
+  }
+  function deriveTimedColumns(columns, events, backgrounds, options) {
+    const columnData = columns.map(() => ({ events: [], backgrounds: [] }));
+    if (columns.length === 0)
+      return [];
+    const columnsByDate = new Map;
+    const soloColumnsByDate = new Map;
+    const resourceColumnsByKey = new Map;
+    for (let index = 0;index < columns.length; index += 1) {
+      const column = columns[index];
+      const dateKey = plainDateKey(column.date);
+      const dateIndexes = columnsByDate.get(dateKey) ?? [];
+      dateIndexes.push(index);
+      columnsByDate.set(dateKey, dateIndexes);
+      if (!column.resource) {
+        const soloIndexes = soloColumnsByDate.get(dateKey) ?? [];
+        soloIndexes.push(index);
+        soloColumnsByDate.set(dateKey, soloIndexes);
+      } else {
+        const key = `${column.resource.id}|${dateKey}`;
+        const resourceIndexes = resourceColumnsByKey.get(key) ?? [];
+        resourceIndexes.push(index);
+        resourceColumnsByKey.set(key, resourceIndexes);
+      }
+    }
+    const dateEntries = [...columnsByDate.entries()].sort(([a], [b]) => a - b);
+    const dateKeys = dateEntries.map(([key]) => key);
+    const distribute = (range, isBackground) => {
+      if (range.allDay === true)
+        return;
+      const projected = projectRange(range, options.timeZone);
+      if (!projected)
+        return;
+      const first = lowerBound(dateKeys, projected.startKey);
+      const last = upperBound(dateKeys, projected.endKey);
+      for (let dateIndex = first;dateIndex < last; dateIndex += 1) {
+        const [dateKey, indexes] = dateEntries[dateIndex];
+        const soloIndexes = soloColumnsByDate.get(dateKey) ?? [];
+        const exactIndexes = range.resourceId == null ? [] : resourceColumnsByKey.get(`${range.resourceId}|${dateKey}`) ?? [];
+        const globalBackground = isBackground && range.resourceId == null;
+        if (!globalBackground && soloIndexes.length === 0 && exactIndexes.length === 0)
+          continue;
+        const slice = sliceProjectedRangeForDay(projected, dateKey, options);
+        if (!slice)
+          continue;
+        const write = (columnIndex) => {
+          if (isBackground) {
+            columnData[columnIndex].backgrounds.push({
+              background: range,
+              ...slice
+            });
+          } else {
+            columnData[columnIndex].events.push({
+              event: range,
+              ...slice
+            });
+          }
+        };
+        if (globalBackground) {
+          for (const columnIndex of indexes)
+            write(columnIndex);
+        } else {
+          for (const columnIndex of soloIndexes)
+            write(columnIndex);
+          for (const columnIndex of exactIndexes)
+            write(columnIndex);
+        }
+      }
     };
+    for (const event of events)
+      distribute(event, false);
+    for (const background of backgrounds)
+      distribute(background, true);
+    return finishTimedColumns(columnData, options);
   }
 
   // src/render/pointer-gesture.js
@@ -6694,6 +6811,12 @@
       }
       return node;
     }
+    columnSlices.push(...deriveTimedColumns(columns, events, backgrounds, {
+      timeZone,
+      slotMin: startMinutes,
+      slotMax: endMinutes,
+      pxPerMinute
+    }));
     for (let columnIndex = 0;columnIndex < columns.length; columnIndex += 1) {
       const column = columns[columnIndex];
       const day = document.createElement("section");
@@ -6712,13 +6835,7 @@
         line.style.top = `${(minute - startMinutes) * pxPerMinute}px`;
         body.append(line);
       }
-      const model = deriveTimedColumn(column, events, backgrounds, {
-        timeZone,
-        slotMin: startMinutes,
-        slotMax: endMinutes,
-        pxPerMinute
-      });
-      columnSlices.push(model);
+      const model = columnSlices[columnIndex];
       for (const { background, geometry } of model.backgrounds) {
         const node = document.createElement("div");
         node.className = ["cv-background", ...background.classNames ?? []].join(" ");
@@ -6968,16 +7085,17 @@
       previousEvents = nextEvents;
       renderNow = nextNow;
       const nextNodes = new Map;
+      const models = deriveTimedColumns(columns, nextEvents, backgrounds, {
+        timeZone,
+        slotMin: startMinutes,
+        slotMax: endMinutes,
+        pxPerMinute
+      });
       for (let index = 0;index < columns.length; index += 1) {
         const column = columns[index];
         const body = bodies[index].body;
         const overlay = body.querySelector(":scope > :is(.cv-hover, .cv-select-ghost, .cv-preview, .cv-external-ghost, .cv-drag-mirror)") ?? null;
-        const model = deriveTimedColumn(column, nextEvents, backgrounds, {
-          timeZone,
-          slotMin: startMinutes,
-          slotMax: endMinutes,
-          pxPerMinute
-        });
+        const model = models[index];
         columnSlices[index] = model;
         let reference = overlay;
         for (let itemIndex = model.events.length - 1;itemIndex >= 0; itemIndex -= 1) {
