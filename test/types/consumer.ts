@@ -1,5 +1,5 @@
+import { dates as serverDates } from "@lekoala/calendar/dates";
 import type { Temporal } from "temporal-polyfill";
-import { dates as serverDates } from "../../dist/types/dates.js";
 import type {
   CalendarConfig,
   CalendarData,

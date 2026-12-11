@@ -62,7 +62,9 @@ if (range.start.toString() !== "2026-08-31" || range.end.toString() !== "2026-09
 }
 `,
   );
-  execFileSync(process.execPath, [join(consumer, "server-entry.js")], {
+  // `npm pack` already proves Node is present; execute this entry with Node
+  // itself rather than the Bun runtime running the packaging script.
+  execFileSync("node", [join(consumer, "server-entry.js")], {
     cwd: consumer,
     stdio: "inherit",
     timeout: 30_000,
