@@ -1,6 +1,6 @@
 export type TimeGridColumn = {
     date: import("temporal-polyfill").Temporal.PlainDate;
-    resource: import("./model.js").CalendarResource | null;
+    resource: import("./model.js").NormalizedResource | null;
 };
 /**
  * Resource/date column derivation for the time grid.
@@ -31,7 +31,7 @@ export type TimeGridColumn = {
 /**
  * @typedef {object} TimeGridColumn
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
- * @property {import("./model.js").CalendarResource | null} resource
+ * @property {import("./model.js").NormalizedResource | null} resource
  */
 /**
  * Solo columns: one per date, no resource dimension.
@@ -45,11 +45,11 @@ export declare function getTimeGridColumns(dates: Array<import("temporal-polyfil
  * then all dates of resource B, and so on. An empty resource list yields
  * an empty column list.
  *
- * @param {Array<import("./model.js").CalendarResource>} resources
+ * @param {Array<import("./model.js").NormalizedResource>} resources
  * @param {Array<import("temporal-polyfill").Temporal.PlainDate>} dates
  * @returns {TimeGridColumn[]}
  */
-export declare function getResourceColumns(resources: Array<import("./model.js").CalendarResource>, dates: Array<import("temporal-polyfill").Temporal.PlainDate>): TimeGridColumn[];
+export declare function getResourceColumns(resources: Array<import("./model.js").NormalizedResource>, dates: Array<import("temporal-polyfill").Temporal.PlainDate>): TimeGridColumn[];
 /**
  * One-level resource grouping: labels and order only.
  *
@@ -64,19 +64,13 @@ export declare function getResourceColumns(resources: Array<import("./model.js")
  * and an unknown `resource.groupId` only makes that resource trailing. The
  * helper reads nothing else — no nesting, no children, no collapse.
  *
- * @param {Array<import("./model.js").CalendarResource>} resources
- * @param {Array<{ id: string, title?: string }>} [resourceGroups]
- * @returns {Array<{ group: { id: string, title?: string } | null, resources: Array<import("./model.js").CalendarResource> }>}
+ * @param {Array<import("./model.js").NormalizedResource>} resources
+ * @param {Array<import("./model.js").NormalizedResourceGroup>} [resourceGroups]
+ * @returns {Array<{ group: import("./model.js").NormalizedResourceGroup | null, resources: Array<import("./model.js").NormalizedResource> }>}
  */
-export declare function groupResources(resources: Array<import("./model.js").CalendarResource>, resourceGroups?: Array<{
-    id: string;
-    title?: string;
-}>): Array<{
-    group: {
-        id: string;
-        title?: string;
-    } | null;
-    resources: Array<import("./model.js").CalendarResource>;
+export declare function groupResources(resources: Array<import("./model.js").NormalizedResource>, resourceGroups?: Array<import("./model.js").NormalizedResourceGroup>): Array<{
+    group: import("./model.js").NormalizedResourceGroup | null;
+    resources: Array<import("./model.js").NormalizedResource>;
 }>;
 /**
  * An event belongs to a column when the resource matches. Solo columns

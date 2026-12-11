@@ -6,6 +6,8 @@ import type {
   EventContentInfo,
   EventSurface,
   InteractionPolicyInput,
+  ResourceGroupContentInfo,
+  ResourceHeaderContentInfo,
   SlotLabelContentInfo,
 } from "../../dist/types/index.js";
 import { CalendarViewElement, dates, defineCalendarView } from "../../dist/types/index.js";
@@ -31,6 +33,21 @@ element.configure({
 element.configure({
   interactionPolicy: (input: InteractionPolicyInput) =>
     input.action === "move" ? true : `refused: ${input.target.date.toString()}`,
+});
+
+element.configure({
+  resourceHeaderContent: (info: ResourceHeaderContentInfo) => {
+    // @ts-expect-error hook resources are canonical read-only objects
+    info.resource.title = "Not a supported mutation";
+    // @ts-expect-error canonical resource class name arrays are read-only
+    info.resource.classNames.push("not-a-supported-mutation");
+    return null;
+  },
+  resourceGroupContent: (info: ResourceGroupContentInfo) => {
+    // @ts-expect-error hook resource groups are canonical read-only objects
+    info.group.title = "Not a supported mutation";
+    return null;
+  },
 });
 
 element.configure({

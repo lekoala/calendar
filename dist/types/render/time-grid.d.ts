@@ -185,9 +185,9 @@ export type ActiveSelection = {
 /**
  * @param {object} input
  * @param {Temporal.PlainDate[]} input.dates
- * @param {import("../core/model.js").CalendarResource[]} input.resources
+ * @param {import("../core/model.js").NormalizedResource[]} input.resources
  * @param {import("./dom.js").CalendarView} [input.view] configured view; resource columns derive only when it is a resource view
- * @param {import("../core/model.js").CalendarResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
+ * @param {import("../core/model.js").NormalizedResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {import("../core/model.js").NormalizedBackground[]} input.backgrounds
  * @param {TimeGridOptions} input.options
@@ -202,9 +202,9 @@ export type ActiveSelection = {
  */
 export declare function renderTimeGrid({ dates, resources, view, resourceGroups, events, backgrounds, options, now, host, eventContent, dayHeaderContent, resourceHeaderContent, resourceGroupContent, slotLabelContent, }: {
     dates: Temporal.PlainDate[];
-    resources: import("../core/model.js").CalendarResource[];
+    resources: import("../core/model.js").NormalizedResource[];
     view?: import("./dom.js").CalendarView;
-    resourceGroups?: import("../core/model.js").CalendarResourceGroup[];
+    resourceGroups?: import("../core/model.js").NormalizedResourceGroup[];
     events: import("../core/model.js").NormalizedEvent[];
     backgrounds: import("../core/model.js").NormalizedBackground[];
     options: TimeGridOptions;

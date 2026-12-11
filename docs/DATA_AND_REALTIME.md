@@ -12,7 +12,7 @@ async ({ start, end, resourceIds, signal }) => ({
 })
 ```
 
-`resourceIds` reflects selected resources even in a solo grid (`["resource-a"]`). `[]` means no resource filter. Showing an empty grid when nothing is selected is an application policy.
+`resourceIds` reflects the resources rendered when the request starts, even in a solo grid (`["resource-a"]`). `[]` means no resource filter. Showing an empty grid when nothing is selected is an application policy. When the response itself returns `resources`, do not forward those derived ids blindly as the next discovery filter; use application-owned selection/filter criteria instead.
 
 The combined `source` publishes its present collections atomically. Legacy
 `eventSource`/`backgroundSource` callbacks remain supported for separate
@@ -126,7 +126,7 @@ that produced it: selection criteria belong to the application, which calls
 `refetchEvents()` when they change.
 
 Changing the configured source, the time zone, the effective range or
-the selected resource IDs invalidates and aborts pending work, even if
+the rendered resource IDs invalidates and aborts pending work, even if
 the source ignores its signal. Cancellation without a replacement settles
 `aria-busy` and emits `calendar:loading` with `loading: false`, while
 retaining current collections. Navigation via `setView()` or `gotoDate()`

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { Temporal } from "temporal-polyfill";
+import { normalizeResource, normalizeResourceGroup } from "../../src/core/model.js";
 import {
   backgroundAppliesToColumn,
   eventBelongsToColumn,
@@ -10,11 +11,16 @@ import {
   groupResources,
 } from "../../src/core/resources.js";
 
+/** @param {import("../../src/core/model.js").ResourceInput[]} values */
+const resourcesOf = (values) => values.map(normalizeResource);
+/** @param {import("../../src/core/model.js").ResourceGroupInput[]} values */
+const groupsOf = (values) => values.map(normalizeResourceGroup);
+
 const dates = [Temporal.PlainDate.from("2026-09-03"), Temporal.PlainDate.from("2026-09-04")];
-const resources = [
+const resources = resourcesOf([
   { id: "room-a", title: "Room A" },
   { id: "room-b", title: "Room B" },
-];
+]);
 
 test("solo columns carry no resource", () => {
   assert.deepEqual(getTimeGridColumns(dates), [
@@ -71,7 +77,7 @@ test("groupResources orders sections by declared group order", () => {
     { id: "r3", groupId: "shift-a" },
     { id: "r4", groupId: "shift-b" },
   ];
-  const sections = groupResources(pool, grouped);
+  const sections = groupResources(resourcesOf(pool), groupsOf(grouped));
   assert.deepEqual(
     sections.map((section) => ({
       group: section.group?.id ?? null,
@@ -90,7 +96,7 @@ test("groupResources keeps resources array order within a group", () => {
     { id: "r2", groupId: "a" },
     { id: "r3", groupId: "a" },
   ];
-  const [section] = groupResources(pool, [{ id: "a" }]);
+  const [section] = groupResources(resourcesOf(pool), groupsOf([{ id: "a" }]));
   assert.deepEqual(
     section.resources.map((resource) => resource.id),
     ["r1", "r2", "r3"],
@@ -102,10 +108,13 @@ test("groupResources first duplicate group id wins, later ones are ignored", () 
     { id: "r1", groupId: "cardio" },
     { id: "r2", groupId: "cardio" },
   ];
-  const sections = groupResources(pool, [
-    { id: "cardio", title: "First" },
-    { id: "cardio", title: "Second" },
-  ]);
+  const sections = groupResources(
+    resourcesOf(pool),
+    groupsOf([
+      { id: "cardio", title: "First" },
+      { id: "cardio", title: "Second" },
+    ]),
+  );
   assert.equal(sections.length, 1);
   assert.equal(sections[0].group?.title, "First");
   assert.deepEqual(
@@ -119,21 +128,21 @@ test("groupResources renders each resource exactly once across duplicate ids", (
     { id: "r1", groupId: "cardio" },
     { id: "r2", groupId: "cardio" },
   ];
-  const sections = groupResources(pool, [{ id: "cardio" }, { id: "cardio" }]);
+  const sections = groupResources(resourcesOf(pool), groupsOf([{ id: "cardio" }, { id: "cardio" }]));
   const ids = sections.flatMap((section) => section.resources.map((resource) => resource.id));
   assert.deepEqual(ids, ["r1", "r2"]);
 });
 
 test("groupResources skips declared groups without members", () => {
   const pool = [{ id: "r1", groupId: "a" }];
-  const sections = groupResources(pool, [{ id: "a" }, { id: "empty" }]);
+  const sections = groupResources(resourcesOf(pool), groupsOf([{ id: "a" }, { id: "empty" }]));
   assert.equal(sections.length, 1);
   assert.equal(sections[0].group?.id, "a");
 });
 
 test("groupResources trails resources with missing or unknown group ids", () => {
   const pool = [{ id: "r1", groupId: "a" }, { id: "r2" }, { id: "r3", groupId: "ghost" }];
-  const sections = groupResources(pool, [{ id: "a" }]);
+  const sections = groupResources(resourcesOf(pool), groupsOf([{ id: "a" }]));
   assert.deepEqual(
     sections.map((section) => ({
       group: section.group?.id ?? null,
@@ -147,7 +156,7 @@ test("groupResources trails resources with missing or unknown group ids", () => 
 });
 
 test("groupResources with no groups passes every resource through trailing", () => {
-  const sections = groupResources([{ id: "r1" }, { id: "r2", groupId: "anything" }], []);
+  const sections = groupResources(resourcesOf([{ id: "r1" }, { id: "r2", groupId: "anything" }]), []);
   assert.equal(sections.length, 1);
   assert.equal(sections[0].group, null);
   assert.deepEqual(
@@ -158,7 +167,10 @@ test("groupResources with no groups passes every resource through trailing", () 
 
 test("groupResources ignores hierarchy-shaped fields entirely", () => {
   const pool = [/** @type {any} */ ({ id: "r1", groupId: "a", parentId: "somewhere", reportsTo: "someone" })];
-  const sections = groupResources(pool, [/** @type {any} */ ({ id: "a", parentId: "somewhere" })]);
+  const sections = groupResources(
+    resourcesOf(pool),
+    groupsOf([/** @type {any} */ ({ id: "a", parentId: "somewhere" })]),
+  );
   assert.equal(sections.length, 1);
   assert.equal(sections[0].group?.id, "a");
   assert.deepEqual(
@@ -168,7 +180,7 @@ test("groupResources ignores hierarchy-shaped fields entirely", () => {
 });
 
 test("groupResources with no resources or pools yields no sections", () => {
-  assert.deepEqual(groupResources([], [{ id: "a" }]), []);
+  assert.deepEqual(groupResources([], groupsOf([{ id: "a" }])), []);
   assert.deepEqual(groupResources([], []), []);
 });
 

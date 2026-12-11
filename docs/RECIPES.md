@@ -168,9 +168,10 @@ is needed.
 
 ```js
 calendar.configure({
-  source: async ({ start, end, resourceIds, signal }) => {
+  source: async ({ start, end, signal }) => {
+    // This endpoint owns resource discovery; do not constrain it with the
+    // previously rendered resource ids.
     const query = new URLSearchParams({ start: String(start), end: String(end) });
-    for (const id of resourceIds) query.append("resourceId", id);
     const response = await fetch(`/api/schedule?${query}`, { signal });
     if (!response.ok) throw new Error(`schedule: ${response.status}`);
     const data = await response.json();

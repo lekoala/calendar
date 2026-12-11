@@ -18,7 +18,7 @@ export type EventContentInfo = {
     /**
      * owning column resource, or null in solo/month/list views
      */
-    resource: import("../core/model.js").CalendarResource | null;
+    resource: import("../core/model.js").NormalizedResource | null;
     /**
      * past/current/future against the render instant
      */
@@ -42,7 +42,7 @@ export type DayHeaderContentInfo = {
     /**
      * owning column resource, or null in solo/list views
      */
-    resource: import("../core/model.js").CalendarResource | null;
+    resource: import("../core/model.js").NormalizedResource | null;
     /**
      * configured calendar view
      */
@@ -51,7 +51,7 @@ export type DayHeaderContentInfo = {
 };
 export type DayHeaderContent = (info: DayHeaderContentInfo) => ContentResult;
 export type ResourceHeaderContentInfo = {
-    resource: import("../core/model.js").CalendarResource;
+    resource: import("../core/model.js").NormalizedResource;
     /**
      * rendered dates, in column order
      */
@@ -64,11 +64,11 @@ export type ResourceHeaderContentInfo = {
 };
 export type ResourceHeaderContent = (info: ResourceHeaderContentInfo) => ContentResult;
 export type ResourceGroupContentInfo = {
-    group: import("../core/model.js").CalendarResourceGroup;
+    group: import("../core/model.js").NormalizedResourceGroup;
     /**
      * members of this group, in column order
      */
-    resources: Array<import("../core/model.js").CalendarResource>;
+    resources: Array<import("../core/model.js").NormalizedResource>;
     /**
      * configured calendar view
      */
@@ -145,7 +145,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  * @typedef {object} EventContentInfo
  * @property {import("../core/model.js").NormalizedEvent} event
  * @property {import("temporal-polyfill").Temporal.PlainDate} date civil date of the rendered segment
- * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/month/list views
+ * @property {import("../core/model.js").NormalizedResource | null} resource owning column resource, or null in solo/month/list views
  * @property {import("../core/temporal.js").TemporalState} temporalState past/current/future against the render instant
  * @property {CalendarView} view configured calendar view
  * @property {EventSurface} surface concrete event rendering surface
@@ -157,7 +157,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
 /**
  * @typedef {object} DayHeaderContentInfo
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
- * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/list views
+ * @property {import("../core/model.js").NormalizedResource | null} resource owning column resource, or null in solo/list views
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
@@ -166,7 +166,7 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  */
 /**
  * @typedef {object} ResourceHeaderContentInfo
- * @property {import("../core/model.js").CalendarResource} resource
+ * @property {import("../core/model.js").NormalizedResource} resource
  * @property {import("temporal-polyfill").Temporal.PlainDate[]} dates rendered dates, in column order
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
@@ -176,8 +176,8 @@ export type BackgroundContent = (info: BackgroundContentInfo) => ContentResult;
  */
 /**
  * @typedef {object} ResourceGroupContentInfo
- * @property {import("../core/model.js").CalendarResourceGroup} group
- * @property {Array<import("../core/model.js").CalendarResource>} resources members of this group, in column order
+ * @property {import("../core/model.js").NormalizedResourceGroup} group
+ * @property {Array<import("../core/model.js").NormalizedResource>} resources members of this group, in column order
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */

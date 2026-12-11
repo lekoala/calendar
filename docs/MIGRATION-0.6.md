@@ -12,8 +12,8 @@ channel:
 
 ```js
 calendar.configure({
-  source: async ({ start, end, resourceIds, signal }) => {
-    const data = await fetchSchedule({ start, end, resourceIds, signal });
+  source: async ({ start, end, signal }) => {
+    const data = await fetchSchedule({ start, end, signal });
     return {
       events: data.events,
       backgrounds: data.backgrounds,
@@ -29,6 +29,14 @@ non-array is a load error. All present collections normalize before any of
 them publishes. Resources returned by the source do not re-enter the source
 that produced them: capture application filter criteria in the callback and
 call `refetchEvents()` when those criteria change.
+
+Keep the meaning of `resourceIds` explicit. It is the list of resources
+rendered when the request starts, so do not forward it blindly to an endpoint
+that also returns the resource collection: a narrowed response would become
+the next request's constraint. Forward it when selection is application-owned
+and stable (typically when the source returns only events/backgrounds), or
+use separate application-owned criteria when the source dynamically discovers
+resources.
 
 The legacy `eventSource`/`backgroundSource` pair remains supported for truly
 separate endpoints, but cannot be combined with `source`. Because

@@ -141,6 +141,46 @@ test("the combined source publishes events, backgrounds and resources atomically
   });
 });
 
+test("successive combined-source responses can narrow then broaden resources", async ({ page }) => {
+  await openDemo(page, "resources");
+  const outcome = await page.evaluate(async () => {
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    const flush = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    let filter = "room-b";
+    /** @type {string[][]} */
+    const queriedResourceIds = [];
+    calendar.resources = [{ id: "room-a" }, { id: "room-b" }, { id: "room-c" }];
+    calendar.setView("resourceDay");
+    calendar.configure({
+      source: async (/** @type {any} */ scope) => {
+        queriedResourceIds.push([...scope.resourceIds]);
+        const ids = filter === "all" ? ["room-a", "room-b", "room-c"] : [filter];
+        return {
+          events: [],
+          resources: ids.map((id) => ({ id, title: id })),
+        };
+      },
+    });
+
+    await calendar.refetchEvents();
+    await flush();
+    const narrowed = calendar.resources.map((/** @type {any} */ resource) => resource.id);
+    filter = "all";
+    await calendar.refetchEvents();
+    await flush();
+    return {
+      narrowed,
+      broadened: calendar.resources.map((/** @type {any} */ resource) => resource.id),
+      queriedResourceIds,
+    };
+  });
+  expect(outcome).toEqual({
+    narrowed: ["room-b"],
+    broadened: ["room-a", "room-b", "room-c"],
+    queriedResourceIds: [["room-a", "room-b", "room-c"], ["room-b"]],
+  });
+});
+
 test("an invalid combined source payload publishes no partial collection", async ({ page }) => {
   await openDemo(page, "resources");
   const outcome = await page.evaluate(

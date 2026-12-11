@@ -2,6 +2,9 @@ import { Temporal } from "temporal-polyfill";
 export type EventSourceQuery = {
     start: Temporal.PlainDate;
     end: Temporal.PlainDate;
+    /**
+     * rendered resource ids at request start; application-owned selection/filter criteria stay in the source closure
+     */
     resourceIds: string[];
     signal: AbortSignal;
     calendar: CalendarViewElement;

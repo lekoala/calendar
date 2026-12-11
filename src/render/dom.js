@@ -26,7 +26,7 @@
  * @typedef {object} EventContentInfo
  * @property {import("../core/model.js").NormalizedEvent} event
  * @property {import("temporal-polyfill").Temporal.PlainDate} date civil date of the rendered segment
- * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/month/list views
+ * @property {import("../core/model.js").NormalizedResource | null} resource owning column resource, or null in solo/month/list views
  * @property {import("../core/temporal.js").TemporalState} temporalState past/current/future against the render instant
  * @property {CalendarView} view configured calendar view
  * @property {EventSurface} surface concrete event rendering surface
@@ -40,7 +40,7 @@
 /**
  * @typedef {object} DayHeaderContentInfo
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
- * @property {import("../core/model.js").CalendarResource | null} resource owning column resource, or null in solo/list views
+ * @property {import("../core/model.js").NormalizedResource | null} resource owning column resource, or null in solo/list views
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */
@@ -51,7 +51,7 @@
 
 /**
  * @typedef {object} ResourceHeaderContentInfo
- * @property {import("../core/model.js").CalendarResource} resource
+ * @property {import("../core/model.js").NormalizedResource} resource
  * @property {import("temporal-polyfill").Temporal.PlainDate[]} dates rendered dates, in column order
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
@@ -63,8 +63,8 @@
 
 /**
  * @typedef {object} ResourceGroupContentInfo
- * @property {import("../core/model.js").CalendarResourceGroup} group
- * @property {Array<import("../core/model.js").CalendarResource>} resources members of this group, in column order
+ * @property {import("../core/model.js").NormalizedResourceGroup} group
+ * @property {Array<import("../core/model.js").NormalizedResource>} resources members of this group, in column order
  * @property {CalendarView} view configured calendar view
  * @property {HTMLElement} element
  */

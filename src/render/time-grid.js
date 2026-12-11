@@ -102,9 +102,9 @@ import { startPointerGesture } from "./pointer-gesture.js";
 /**
  * @param {object} input
  * @param {Temporal.PlainDate[]} input.dates
- * @param {import("../core/model.js").CalendarResource[]} input.resources
+ * @param {import("../core/model.js").NormalizedResource[]} input.resources
  * @param {import("./dom.js").CalendarView} [input.view] configured view; resource columns derive only when it is a resource view
- * @param {import("../core/model.js").CalendarResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
+ * @param {import("../core/model.js").NormalizedResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {import("../core/model.js").NormalizedBackground[]} input.backgrounds
  * @param {TimeGridOptions} input.options
@@ -182,7 +182,7 @@ export function renderTimeGrid({
       corner.setAttribute("aria-hidden", "true");
       groupRow.append(corner);
       for (const section of declaredSections) {
-        const group = /** @type {{ id: string, title?: string }} */ (section.group);
+        const group = /** @type {import("../core/model.js").NormalizedResourceGroup} */ (section.group);
         const header = document.createElement("div");
         header.className = "cv-group-header";
         header.dataset.groupId = group.id;

@@ -32,8 +32,9 @@ contract changes and adoption path.
 
 * `batch()` is removed. Rendering was already coalesced by animation frame;
   call the same synchronous mutations directly.
-* Canonical events, backgrounds and resources are read-only in the public
-  type contract, including their `classNames` and `extendedProps` containers.
+* Canonical events, backgrounds, resources and resource groups are read-only
+  in the public type contract, including their `classNames` and
+  `extendedProps` containers and the resource/group objects passed to hooks.
   Mutating objects returned by the calendar was never a supported write path
   and now fails type checking; use `updateEvent()`, collection replacement or
   `setData()`.

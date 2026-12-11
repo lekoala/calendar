@@ -144,7 +144,7 @@ Potential future fields: `order`, rendering metadata. Avoid hierarchy API until 
 
 ## Resource groups
 
-One-level visual grouping for resource views. Groups label and order columns only: they never select, filter or constrain their members, so filtering stays application-side through `resourceIds`.
+One-level visual grouping for resource views. Groups label and order columns only: they never select, filter or constrain their members, so filtering stays application-side through application-owned resource criteria.
 
 ```js
 calendar.resourceGroups = [
@@ -276,8 +276,8 @@ snapshot:
 
 ```js
 calendar.configure({
-  source: async ({ start, end, resourceIds, signal, calendar }) => {
-    const data = await fetchSchedule({ start, end, resourceIds, signal });
+  source: async ({ start, end, signal }) => {
+    const data = await fetchSchedule({ start, end, signal });
     return {
       events: data.events,
       backgrounds: data.backgrounds,
@@ -288,7 +288,7 @@ calendar.configure({
 ```
 
 `start/end` are `Temporal.PlainDate` values and `end` is exclusive.
-`resourceIds` reflects the selected resources at the start of the request,
+`resourceIds` reflects the rendered resources at the start of the request,
 not the renderer type:
 
 ```text
@@ -298,6 +298,14 @@ calendar without resources -> []
 ```
 
 `[]` means no resource filter. Showing nothing when nothing is selected is an application policy, not encoded in this contract.
+
+Do not forward `resourceIds` blindly when the response itself owns
+`resources`: those ids are derived from the resources rendered when the
+request starts, so a response that narrows them would otherwise become the
+constraint of the next broader request. Forward `resourceIds` when resource
+selection is application-owned and stable (typically when the source does not
+return `resources`), or use separate application-owned filter criteria in the
+callback closure when the source dynamically discovers resources.
 
 Every property of the result is optional. The calendar normalizes all present
 collections before publishing any of them:
@@ -320,7 +328,8 @@ not re-enter the source: otherwise the response would invalidate the scope
 that produced it. Resource selection and filter criteria remain application
 state. Capture them in the source callback and call `refetchEvents()` when
 they change. The next query still receives the resource ids rendered at that
-moment, because that is the visible scope the request is for.
+moment, because that is the visible scope the request is for; whether those
+ids should constrain the endpoint is the distinction described above.
 
 For application-owned snapshots, `setData()` is the synchronous counterpart
 of the same publication path:
@@ -356,7 +365,7 @@ state by `signal`. If a source rejects or returns invalid data, the refetch
 publishes nothing.
 
 Pending work is also invalidated when configured sources, the time zone,
-the effective range or the selected resource IDs change. Outside
+the effective range or the rendered resource IDs change. Outside
 navigation methods, use `refetchEvents()` to load the new scope.
 
 ## Navigation

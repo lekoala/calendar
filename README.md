@@ -76,7 +76,7 @@ Everything below is implemented and exercised by the browser suites:
 
 ```js
 calendar.configure({
-  source: async ({ start, end, resourceIds, signal }) => ({
+  source: async ({ start, end, signal }) => ({
     events: [],
     backgrounds: [],
     // resources may also be returned when they are range/discovered data

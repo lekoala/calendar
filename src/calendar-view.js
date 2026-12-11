@@ -42,7 +42,7 @@ import { renderTimeGrid } from "./render/time-grid.js";
  * @typedef {object} EventSourceQuery
  * @property {Temporal.PlainDate} start
  * @property {Temporal.PlainDate} end
- * @property {string[]} resourceIds
+ * @property {string[]} resourceIds rendered resource ids at request start; application-owned selection/filter criteria stay in the source closure
  * @property {AbortSignal} signal
  * @property {CalendarViewElement} calendar
  */
