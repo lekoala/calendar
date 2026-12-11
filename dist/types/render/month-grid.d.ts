@@ -32,7 +32,7 @@ import { Temporal } from "temporal-polyfill";
  *   resourceId: string | null,
  *   allDay?: boolean,
  * }) => import("../core/policy.js").PolicyDecision} [input.checkInteraction] synchronous policy gate for the day selection
- * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => void }}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export declare function renderMonthGrid({ weeks, month, view, events, options, now, eventContent, moreLinkContent, getRangeContext, checkInteraction, }: {
     weeks: Temporal.PlainDate[][];
@@ -62,8 +62,5 @@ export declare function renderMonthGrid({ weeks, month, view, events, options, n
         resourceId: string | null;
         allDay?: boolean;
     }) => import("../core/policy.js").PolicyDecision;
-}): {
-    fragment: DocumentFragment;
-    update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => void;
-};
+}): import("./dom.js").CalendarRenderer;
 //# sourceMappingURL=month-grid.d.ts.map

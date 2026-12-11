@@ -32,7 +32,7 @@ import { applyContent, emitCalendarEvent } from "./dom.js";
  * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
  * @param {import("./dom.js").BackgroundContent} [input.backgroundContent]
  * @param {Temporal.ZonedDateTime} [input.now] render instant, cached by the element; falls back to `Temporal.Now`
- * @returns {DocumentFragment}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export function renderList({
   dates,
@@ -119,7 +119,7 @@ export function renderList({
   }
 
   fragment.append(root);
-  return fragment;
+  return { fragment, update: () => false, dispose: () => {} };
 }
 
 /**

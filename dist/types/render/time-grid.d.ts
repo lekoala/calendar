@@ -198,7 +198,7 @@ export type ActiveSelection = {
  * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
  * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
  * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
- * @returns {{ fragment: DocumentFragment, update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean, dispose: () => void }}
+ * @returns {import("./dom.js").CalendarRenderer}
  */
 export declare function renderTimeGrid({ dates, resources, view, resourceGroups, events, backgrounds, options, now, host, eventContent, dayHeaderContent, resourceHeaderContent, resourceGroupContent, slotLabelContent, }: {
     dates: Temporal.PlainDate[];
@@ -215,9 +215,5 @@ export declare function renderTimeGrid({ dates, resources, view, resourceGroups,
     resourceHeaderContent?: import("./dom.js").ResourceHeaderContent;
     resourceGroupContent?: import("./dom.js").ResourceGroupContent;
     slotLabelContent?: import("./dom.js").SlotLabelContent;
-}): {
-    fragment: DocumentFragment;
-    update: (events: import("../core/model.js").NormalizedEvent[], now: Temporal.ZonedDateTime) => boolean;
-    dispose: () => void;
-};
+}): import("./dom.js").CalendarRenderer;
 //# sourceMappingURL=time-grid.d.ts.map
