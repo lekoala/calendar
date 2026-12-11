@@ -41,7 +41,7 @@ test("an async source brackets itself with calendar:loading", async ({ page }) =
       source: () => new Promise((resolve) => window.setTimeout(() => resolve({ events: [] }), 150)),
     });
   });
-  await page.evaluate(() => /** @type {any} */ (document.querySelector("calendar-view")).refetchEvents());
+  await page.evaluate(() => /** @type {any} */ (document.querySelector("calendar-view")).refetch());
   await expect.poll(() => readLog(page)).toEqual([true, false]);
   // aria-busy and the event settle together.
   await expect(page.locator("calendar-view")).not.toHaveAttribute("aria-busy", "true");
@@ -57,8 +57,8 @@ test("a superseded request never reports itself as settled", async ({ page }) =>
     });
     // Two overlapping fetches: the first is aborted, so only the second one
     // is allowed to flip the busy state back off.
-    void calendar.refetchEvents();
-    await calendar.refetchEvents();
+    void calendar.refetch();
+    await calendar.refetch();
   });
   await expect.poll(() => readLog(page)).toEqual([true, true, false]);
 });
@@ -335,7 +335,7 @@ test("a background refetch keeps the events added while it was in flight", async
           ),
         ),
     });
-    const pending = calendar.refetchEvents();
+    const pending = calendar.refetch();
     // Incremental mutations do not wait for a source that does not own them.
     calendar.addEvent({
       id: "mid-flight",
@@ -376,7 +376,7 @@ test("an event refetch keeps the backgrounds set while it was in flight", async 
           ),
         ),
     });
-    const pending = calendar.refetchEvents();
+    const pending = calendar.refetch();
     calendar.backgrounds = [
       ...calendar.backgrounds,
       {
@@ -470,7 +470,7 @@ test("navigation and source errors bubble through a shadow host", async ({ page 
         throw new Error("Source failed");
       },
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return events;
   });
   expect(observed).toEqual(
@@ -535,7 +535,7 @@ test("a refetch that fails to normalize backgrounds keeps the previous state", a
         backgrounds: [{ id: "bad", start: "nope", end: "also-nope" }],
       }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return { before, events: calendar.events.map((/** @type {any} */ event) => event.id), errors };
   });
   expect(outcome.events).toEqual(outcome.before);
@@ -571,7 +571,7 @@ test("moving the element during a load restarts the aborted request", async ({ p
     });
     const holder = document.createElement("div");
     document.body.append(holder);
-    void calendar.refetchEvents();
+    void calendar.refetch();
     // Reparenting detaches and reconnects the element mid-flight.
     holder.append(calendar);
     await new Promise((resolve) => window.setTimeout(resolve, 400));
@@ -618,7 +618,7 @@ test("repeated reconnects during a load keep reloading until it settles", async 
     });
     const holder = document.createElement("div");
     document.body.append(holder);
-    void calendar.refetchEvents();
+    void calendar.refetch();
     // Two moves in a row: each detach aborts and arms a reconnect, each
     // reconnect restarts, and the final request is the one that settles.
     calendar.remove();

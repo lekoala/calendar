@@ -110,7 +110,7 @@ void element.moveEvent("event-1", { resourceId: "resource-a" });
 void element.resizeEvent("event-1", {});
 void element.removeEvent("event-1");
 element.resources = [{ id: "resource-a", title: "Resource A" }];
-void element.refetchEvents();
+void element.refetch();
 
 const anchor = dates.toPlainDate("2026-09-03");
 void dates.startOfWeek(anchor);

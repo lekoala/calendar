@@ -118,7 +118,7 @@ test("the source publishes events, backgrounds and resources atomically", async 
           };
         },
       });
-      await calendar.refetchEvents();
+      await calendar.refetch();
       await flush();
       return {
         calls,
@@ -162,11 +162,11 @@ test("successive source responses can narrow then broaden resources", async ({ p
       },
     });
 
-    await calendar.refetchEvents();
+    await calendar.refetch();
     await flush();
     const narrowed = calendar.resources.map((/** @type {any} */ resource) => resource.id);
     filter = "all";
-    await calendar.refetchEvents();
+    await calendar.refetch();
     await flush();
     return {
       narrowed,
@@ -200,7 +200,7 @@ test("an invalid source payload publishes no partial collection", async ({ page 
           resources: [{ id: "new-resource" }],
         }),
       });
-      await calendar.refetchEvents();
+      await calendar.refetch();
       return {
         errors,
         events: calendar.events.map((/** @type {any} */ event) => event.id),
@@ -231,9 +231,9 @@ test("invalid source failures are load errors", async ({ page }) => {
         throw new Error("unavailable");
       },
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     calendar.configure({ source: async () => null });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return { errors, busy: calendar.hasAttribute("aria-busy") };
   });
   expect(outcome).toEqual({ errors: 2, busy: false });
@@ -354,8 +354,10 @@ test("removed split source options are rejected instead of ignored", async ({ pa
     const legacy = async () => [];
     attempt(() => calendar.configure({ eventSource: legacy }));
     attempt(() => calendar.configure({ backgroundSource: legacy }));
-    await calendar.refetchEvents();
+    attempt(() => calendar.configure({ eventSource: undefined }));
+    attempt(() => calendar.configure({ backgroundSource: null }));
+    await calendar.refetch();
     return { errors, busy: calendar.hasAttribute("aria-busy") };
   });
-  expect(outcome).toEqual({ errors: ["TypeError", "TypeError"], busy: false });
+  expect(outcome).toEqual({ errors: ["TypeError", "TypeError", "TypeError", "TypeError"], busy: false });
 });

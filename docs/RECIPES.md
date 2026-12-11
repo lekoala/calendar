@@ -99,7 +99,7 @@ calendar.configure({
   },
 });
 
-await calendar.refetchEvents();
+await calendar.refetch();
 ```
 
 Contract points:
@@ -112,7 +112,7 @@ Contract points:
 - Decide partial-failure behavior explicitly. `Promise.all` fails the whole
   load and keeps the previous valid state; `Promise.allSettled` can merge the
   successes and report the failures separately.
-- `configure({ source })` does **not** load data. Call `refetchEvents()`
+- `configure({ source })` does **not** load data. Call `refetch()`
   (or navigate) to start it.
 
 ## 3. RRULE and iCalendar occurrences
@@ -183,7 +183,7 @@ calendar.configure({
   },
 });
 
-await calendar.refetchEvents();
+await calendar.refetch();
 ```
 
 Contract points:
@@ -195,7 +195,7 @@ Contract points:
   while the source returns only `events` and `backgrounds`.
 - Dynamically returned resources replace the rendered resources without
   re-entering the source. Application filter criteria belong in the callback
-  closure; call `refetchEvents()` explicitly when they change.
+  closure; call `refetch()` explicitly when they change.
 - Composition stays in the callback when separate endpoints really exist:
   `Promise.all([loadEvents(query), loadBackgrounds(query)])`, then return
   `{ events, backgrounds }`.
@@ -233,7 +233,7 @@ calendar.configure({
 
 filterInput.addEventListener("input", debounce(() => {
   filters.query = filterInput.value;
-  void calendar.refetchEvents();
+  void calendar.refetch();
 }));
 ```
 
@@ -255,7 +255,7 @@ publishResources();
 
 Do not use resources returned by the source as a trigger for another implicit
 load: the calendar deliberately does not re-enter the source that produced
-them. Filter changes are explicit application intent and call `refetchEvents()`
+them. Filter changes are explicit application intent and call `refetch()`
 (for server filtering) or `setData()` (for a local projection).
 
 ## 6. Navigate from a month day

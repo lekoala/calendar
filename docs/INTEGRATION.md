@@ -60,7 +60,7 @@ calendar.configure({
     events: await store.loadOccurrences(query),
   }),
 });
-await calendar.refetchEvents();
+await calendar.refetch();
 ```
 
 The source query carries `{ start, end, resourceIds, signal }`. Recurrence expansion remains upstream: the calendar receives occurrences.
@@ -155,7 +155,7 @@ calendar.addEvent({ ...item, id: newId, start, end });
 Robustness rules the showcase demonstrates:
 
 - a parked event stays rendered until its placement succeeds, so
-  `refetchEvents`, abort/stale guards and navigation cannot lose it; the
+  `refetch`, abort/stale guards and navigation cannot lose it; the
   workbench queue is the guarantee nobody disappears, and queued grid nodes
   are marked through a post-render pass (`data-parked="true"` re-applied on
   `calendar:render`) rather than by the node surviving;

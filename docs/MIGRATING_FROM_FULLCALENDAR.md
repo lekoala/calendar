@@ -217,7 +217,7 @@ calendar.configure({
   },
 });
 
-await calendar.refetchEvents(); // Configuring a source does not load it.
+await calendar.refetch(); // Configuring a source does not load it.
 ```
 
 - A source's `start`/`end` are **civil `PlainDate` bounds**, not FullCalendar's zoned JS `Date` bounds. Adapt your endpoint query contract accordingly.

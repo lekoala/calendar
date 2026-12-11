@@ -264,7 +264,7 @@ test("late source response never overwrites newer resource state", async ({ page
         });
       },
     });
-    calendar.refetchEvents();
+    calendar.refetch();
   });
   await page.evaluate(() => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -272,7 +272,7 @@ test("late source response never overwrites newer resource state", async ({ page
       { id: "room-b", title: "Room B" },
       { id: "room-c", title: "Room C" },
     ];
-    calendar.refetchEvents();
+    calendar.refetch();
   });
   await expect(page.locator('[data-event-id="fast"]')).toHaveCount(1);
   // The stale request resolves late and must be ignored even though its

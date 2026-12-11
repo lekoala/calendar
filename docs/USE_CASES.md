@@ -96,7 +96,7 @@ The core only knows background geometry and optional metadata/class hooks.
 
 ## 6. External editor
 
-Clicking an event opens an application-owned modal, route or panel. When the form saves, the application calls `updateEvent()` or `refetchEvents()`.
+Clicking an event opens an application-owned modal, route or panel. When the form saves, the application calls `updateEvent()` or `refetch()`.
 
 The calendar does not provide the editor.
 

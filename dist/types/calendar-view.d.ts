@@ -538,6 +538,6 @@ export declare class CalendarViewElement extends HTMLElement {
      * @returns {boolean} true when a source was removed
      */
     removeExternalDrop(element: HTMLElement): boolean;
-    refetchEvents(): Promise<void>;
+    refetch(): Promise<void>;
 }
 //# sourceMappingURL=calendar-view.d.ts.map

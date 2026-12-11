@@ -90,7 +90,7 @@ calendar.configure({
 
 calendar.gotoDate('2026-09-10');
 calendar.setView('resourceThreeDays');
-calendar.refetchEvents();
+calendar.refetch();
 calendar.addEvent(event);
 calendar.updateEvent(event);
 calendar.removeEvent(event.id);

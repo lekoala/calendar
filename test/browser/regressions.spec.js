@@ -142,7 +142,7 @@ for (const change of ["resources", "range", "attribute", "timeZone"]) {
           }));
         },
       });
-      const load = calendar.refetchEvents();
+      const load = calendar.refetch();
       calendar.resources = [{ id: "a", title: "Renamed" }];
       const keptAfterRename = query?.signal.aborted === false;
       if (change === "resources") calendar.resources = [{ id: "b" }];
@@ -196,13 +196,13 @@ for (const replacement of [false, true]) {
           });
         },
       });
-      const pending = calendar.refetchEvents();
+      const pending = calendar.refetch();
       calendar.configure({ source: replacement ? async () => ({ events: [] }) : undefined });
       const aborted = signal.aborted;
       const busy = calendar.hasAttribute("aria-busy");
       calendar.events = [{ id: "fresh", allDay: true, start: "2026-09-03", end: "2026-09-04" }];
       calendar.backgrounds = [];
-      if (!replacement) await calendar.refetchEvents();
+      if (!replacement) await calendar.refetch();
       resolve({ events: [{ id: "stale", allDay: true, start: "2026-09-03", end: "2026-09-04" }] });
       await pending;
       return {

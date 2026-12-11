@@ -110,7 +110,7 @@ test("sources receive the enveloping civil range, not anchor + dayCount", async 
         return Promise.resolve({ events: [] });
       },
     });
-    calendar.refetchEvents();
+    calendar.refetch();
   });
   await expect.poll(() => page.evaluate(() => /** @type {any} */ (window).__seen.length)).toBeGreaterThan(0);
   const last = await page.evaluate(() => /** @type {any} */ (window).__seen.at(-1));

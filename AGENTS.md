@@ -30,7 +30,7 @@ Examples use fictitious generic resources and events.
 - Async data sources receive visible `start`, `end`, rendered `resourceIds`, and an `AbortSignal`. Stale requests MUST NOT overwrite newer state.
 - Search is outside the core. Provide navigation and reveal primitives (`gotoDate`, `scrollToTime`, `getEventById`, `revealEvent`, `reveal`) so applications can implement search.
 - Persistence and auth are outside the core. No built-in REST language, Bearer token handling, refresh token logic, WebSocket client or backend-specific endpoint map.
-- Realtime transport is outside the core. Incremental mutations (`addEvent`, `updateEvent`, `removeEvent`) and `refetchEvents` are core APIs.
+- Realtime transport is outside the core. Incremental mutations (`addEvent`, `updateEvent`, `removeEvent`) and `refetch` are core APIs.
 - Application forms/modals are outside the core. `eventclick`, `select`, context-menu and mutation events expose intent; applications own dialogs/workflows.
 - Strings rendered by the core are text. Rich rendering functions return DOM Nodes/DocumentFragments.
 - Virtualization is not a v0.x goal. Do not add it pre-emptively.

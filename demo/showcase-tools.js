@@ -324,7 +324,7 @@ function toolsInit() {
       calendar.configure({ source: sources[mode] });
       record(`data source → ${mode}`);
       if (mode === "local") calendar.events = visibleStore();
-      else void calendar.refetchEvents();
+      else void calendar.refetch();
     });
 
     // Grid density and derivation options, all of them `configure()` calls.
@@ -407,7 +407,7 @@ function toolsInit() {
       const tool = event.target.closest("[data-tool]")?.dataset?.tool;
       if (!tool) return;
       if (tool === "refetch") {
-        void calendar.refetchEvents();
+        void calendar.refetch();
         record("refetch requested");
       } else if (tool === "activity") {
         toggleActivity();

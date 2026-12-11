@@ -195,7 +195,7 @@
             },
             {
               "kind": "method",
-              "name": "refetchEvents"
+              "name": "refetch"
             }
           ],
           "events": [

@@ -325,7 +325,7 @@ is not concerned.
 `source` may publish dynamically discovered resources. Their publication does
 not re-enter the source: otherwise the response would invalidate the scope
 that produced it. Resource selection and filter criteria remain application
-state. Capture them in the source callback and call `refetchEvents()` when
+state. Capture them in the source callback and call `refetch()` when
 they change. The next query still receives the resource ids rendered at that
 moment, because that is the visible scope the request is for; whether those
 ids should constrain the endpoint is the distinction described above.
@@ -355,17 +355,18 @@ calendar.configure({
 });
 ```
 
-During a single `refetchEvents()`, the source receives one `AbortSignal` and
+During a single `refetch()`, the source receives one `AbortSignal` and
 the query parameters (`start`, `end`, `resourceIds`). A new refetch creates a
 new signal and aborts the previous one. The query object itself is not
 guaranteed to be shared: key per-request state by `signal`. If the source
 rejects or returns invalid data, the refetch publishes nothing. Passing the
 removed `eventSource` or `backgroundSource` options to `configure()` throws a
-`TypeError` instead of being ignored.
+`TypeError` instead of being ignored, even when the value is `null` or
+`undefined`; remove those keys rather than clearing them.
 
 Pending work is also invalidated when the configured source, the time zone,
 the effective range or the rendered resource IDs change. Outside
-navigation methods, use `refetchEvents()` to load the new scope.
+navigation methods, use `refetch()` to load the new scope.
 
 ## Navigation
 
@@ -379,7 +380,7 @@ implicit anchor, including its reflection on the next zone change.
 calendar.setView("week")
 calendar.gotoDate("2026-09-03")
 calendar.getVisibleRange()
-calendar.refetchEvents()
+calendar.refetch()
 calendar.prev()
 calendar.next()
 calendar.today()

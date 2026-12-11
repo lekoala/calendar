@@ -144,7 +144,7 @@ function requireDuration(name, value) {
 function validateConfigOptions(options) {
   const entries = /** @type {Record<string, unknown>} */ (options);
   for (const name of ["eventSource", "backgroundSource"]) {
-    if (entries[name] != null) {
+    if (Object.hasOwn(entries, name)) {
       throw new TypeError(`configure: ${name} was removed; use source`);
     }
   }
@@ -506,7 +506,7 @@ export class CalendarViewElement extends HTMLElement {
     // reparenting) never silently drops the data it was loading.
     if (this.#refetchOnReconnect) {
       this.#refetchOnReconnect = false;
-      void this.refetchEvents();
+      void this.refetch();
     }
   }
 
@@ -724,7 +724,7 @@ export class CalendarViewElement extends HTMLElement {
     this.setAttribute("view", view);
     emitCalendarEvent(this, "calendar:viewchange", { oldView, view });
     this.#announce(`${view}, ${this.date}`);
-    void this.refetchEvents();
+    void this.refetch();
   }
 
   /**
@@ -744,7 +744,7 @@ export class CalendarViewElement extends HTMLElement {
     this.setAttribute("date", next);
     emitCalendarEvent(this, "calendar:datechange", { date: toPlainDate(next) });
     this.#announce(`${this.view}, ${next}`);
-    return this.refetchEvents();
+    return this.refetch();
   }
 
   getVisibleRange() {
@@ -942,7 +942,7 @@ export class CalendarViewElement extends HTMLElement {
       // navigation winning meanwhile is detected by the anchor check below.
       await this.gotoDate(requested);
     } else if (!this.getEventById(key)) {
-      await this.refetchEvents();
+      await this.refetch();
     }
     if (!this.isConnected || this.date.toString() !== requested) return false;
     if (this.#revealNode(key, options)) return true;
@@ -1596,7 +1596,7 @@ export class CalendarViewElement extends HTMLElement {
     if (request && !this.#sourceRequest) this.#announceLoading(false);
   }
 
-  async refetchEvents() {
+  async refetch() {
     const { source } = this.#config;
     if (!source) {
       this.#cancelSourceRequest();

@@ -89,7 +89,7 @@ Core APIs:
 addEvent(event)
 updateEvent(event)
 removeEvent(id)
-refetchEvents()
+refetch()
 ```
 
 ## Optimistic interaction + realtime echo
@@ -122,7 +122,7 @@ when the response was formed before a local `updateEvent()`/`removeEvent()` muta
 application reconciliation owns any reapplication or conflict handling. A
 dynamically returned `resources` collection does not re-enter the source
 that produced it: selection criteria belong to the application, which calls
-`refetchEvents()` when they change.
+`refetch()` when they change.
 
 Changing the configured source, the time zone, the effective range or
 the rendered resource IDs invalidates and aborts pending work, even if
@@ -130,8 +130,8 @@ the source ignores its signal. Cancellation without a replacement settles
 `aria-busy` and emits `calendar:loading` with `loading: false`, while
 retaining current collections. Navigation via `setView()` or `gotoDate()`
 reloads as before. After configuring the calendar, assigning resources or
-editing attributes directly, call `refetchEvents()` to load the new scope.
+editing attributes directly, call `refetch()` to load the new scope.
 
-Awaiting `refetchEvents()` or a navigation method finishes on cancellation,
+Awaiting `refetch()` or a navigation method finishes on cancellation,
 even if the source promise keeps running. Late results and errors from that
 request are discarded.

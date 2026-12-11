@@ -7101,7 +7101,7 @@
   function validateConfigOptions(options) {
     const entries = options;
     for (const name of ["eventSource", "backgroundSource"]) {
-      if (entries[name] != null) {
+      if (Object.hasOwn(entries, name)) {
         throw new TypeError(`configure: ${name} was removed; use source`);
       }
     }
@@ -7257,7 +7257,7 @@
       this.#queueRender();
       if (this.#refetchOnReconnect) {
         this.#refetchOnReconnect = false;
-        this.refetchEvents();
+        this.refetch();
       }
     }
     disconnectedCallback() {
@@ -7408,7 +7408,7 @@
       this.setAttribute("view", view);
       emitCalendarEvent(this, "calendar:viewchange", { oldView, view });
       this.#announce(`${view}, ${this.date}`);
-      this.refetchEvents();
+      this.refetch();
     }
     async gotoDate(value) {
       const next = toPlainDate(value).toString();
@@ -7419,7 +7419,7 @@
       this.setAttribute("date", next);
       emitCalendarEvent(this, "calendar:datechange", { date: toPlainDate(next) });
       this.#announce(`${this.view}, ${next}`);
-      return this.refetchEvents();
+      return this.refetch();
     }
     getVisibleRange() {
       return getViewRange(this.date, this.view, this.#dateOptions());
@@ -7520,7 +7520,7 @@
       if (this.date.toString() !== requested) {
         await this.gotoDate(requested);
       } else if (!this.getEventById(key)) {
-        await this.refetchEvents();
+        await this.refetch();
       }
       if (!this.isConnected || this.date.toString() !== requested)
         return false;
@@ -7939,7 +7939,7 @@
       if (request && !this.#sourceRequest)
         this.#announceLoading(false);
     }
-    async refetchEvents() {
+    async refetch() {
       const { source } = this.#config;
       if (!source) {
         this.#cancelSourceRequest();

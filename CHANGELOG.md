@@ -32,7 +32,11 @@ contract changes and adoption path.
 * `eventSource` and `backgroundSource` are removed. Wrap existing loaders in
   `source` (`{ events: await loadEvents(query) }`) or compose
   separate endpoints with `Promise.all`; passing the removed options to
-  `configure()` now throws instead of being ignored.
+  `configure()` now throws instead of being ignored, even when the value is
+  `null` or `undefined`.
+* `refetchEvents()` is renamed `refetch()` because one source can publish
+  events, backgrounds and resources. There is no permanent alias; cancellation
+  and stale-response semantics are unchanged.
 * `batch()` is removed. Rendering was already coalesced by animation frame;
   call the same synchronous mutations directly.
 * Canonical events, backgrounds, resources and resource groups are read-only

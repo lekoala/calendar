@@ -508,7 +508,7 @@ test("month comparator controls visible chips, Tab order and more payload withou
       monthEventOrder: (/** @type {any} */ a, /** @type {any} */ b) => b.id.localeCompare(a.id),
       source: async () => ({ events }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
   });
   await expect(cell.locator(".cv-month-event")).toHaveText(["d", "b"]);
 });

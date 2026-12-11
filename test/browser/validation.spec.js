@@ -135,7 +135,7 @@ test("a malformed source payload fires loaderror and preserves current events", 
     });
     // A non-array collection must not silently clear state.
     calendar.configure({ source: async () => ({ events: /** @type {any} */ ({ id: "single", ...timed }) }) });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     // Duplicate ids inside a source payload are rejected the same way.
     calendar.configure({
       source: async () => ({
@@ -145,20 +145,20 @@ test("a malformed source payload fires loaderror and preserves current events", 
         ],
       }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     // A source that forgets its return value is a load error, not an empty
     // result: null/undefined must never clear current events. (Assigning
     // `calendar.events = null` directly is the intentional clear.)
     calendar.configure({ source: async () => /** @type {any} */ (null) });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     calendar.configure({ source: async () => /** @type {any} */ (undefined) });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     // Both collections normalize before either publishes: a valid empty
     // events payload must not land when the background payload is invalid.
     calendar.configure({
       source: async () => ({ events: [], backgrounds: /** @type {any} */ (null) }),
     });
-    await calendar.refetchEvents();
+    await calendar.refetch();
     return { loadErrors, ids: calendar.events.map((/** @type {any} */ event) => event.id) };
   }, TIMED);
   expect(outcome.loadErrors).toBe(5);
