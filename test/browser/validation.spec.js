@@ -42,6 +42,7 @@ test("configure rejects invalid values synchronously and keeps the running confi
     attempt(() => calendar.configure({ dayCount: 0 }));
     attempt(() => calendar.configure({ monthEventLimit: -1 }));
     attempt(() => calendar.configure({ timeZone: "Not/AZone" }));
+    attempt(() => calendar.configure({ source: "not-a-function" }));
     attempt(() => calendar.configure({ eventContent: "not-a-function" }));
     // Renders are rAF-queued: only after flushing does a config that was
     // merged before throwing become visible. It must not be.
@@ -58,7 +59,7 @@ test("configure rejects invalid values synchronously and keeps the running confi
       afterValid: tops(),
     };
   }, TIMED);
-  expect(outcome.errors).toEqual(Array(7).fill("TypeError"));
+  expect(outcome.errors).toEqual(Array(8).fill("TypeError"));
   expect(outcome.kept).toEqual(["kept"]);
   expect(outcome.before.length).toBeGreaterThan(1);
   expect(outcome.afterFailures).toEqual(outcome.before);

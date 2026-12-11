@@ -55,15 +55,15 @@ Working windows and blocked periods map to generic background ranges with classe
 ## Event source
 
 ```js
-calendar.configure({ eventSource: loadEvents });
+calendar.configure({
+  source: async (query) => ({
+    events: await store.loadOccurrences(query),
+  }),
+});
 await calendar.refetchEvents();
-
-async function loadEvents({ start, end, resourceIds, signal }) {
-  return store.loadOccurrences({ start, end, resourceIds, signal });
-}
 ```
 
-Recurrence expansion remains upstream: the calendar receives occurrences.
+The source query carries `{ start, end, resourceIds, signal }`. Recurrence expansion remains upstream: the calendar receives occurrences.
 
 ## External editor
 

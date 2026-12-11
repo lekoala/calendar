@@ -76,8 +76,11 @@ Everything below is implemented and exercised by the browser suites:
 
 ```js
 calendar.configure({
-  eventSource: async ({ start, end, resourceIds, signal }) => [],
-  backgroundSource: async ({ start, end, resourceIds, signal }) => [],
+  source: async ({ start, end, signal }) => ({
+    events: [],
+    backgrounds: [],
+    // resources may also be returned when they are range/discovered data
+  }),
   eventContent(info) {
     const node = document.createElement('strong');
     node.textContent = info.event.title;
@@ -91,7 +94,10 @@ calendar.refetchEvents();
 calendar.addEvent(event);
 calendar.updateEvent(event);
 calendar.removeEvent(event.id);
+calendar.setData({ events, backgrounds, resources });
 ```
+
+`source` publishes present collections atomically. The legacy `eventSource`/`backgroundSource` pair remains supported for separate endpoints, but cannot be combined with `source`.
 
 Interaction is exposed through DOM events rather than business callbacks baked into the component:
 

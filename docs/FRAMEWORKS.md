@@ -24,15 +24,14 @@ or for registering a custom tag name.
   `resourceGroups` as JavaScript arrays on the element, never as serialized
   attributes.
 - **Configuration happens after mount.** Call `configure({ timeZone, locale,
-  eventSource, ... })` once the element exists.
-- **Configuring a source does not fetch it.** `configure({ eventSource })`
+  source, ... })` once the element exists.
+- **Configuring a source does not fetch it.** `configure({ source })`
   only installs the source; call `await el.refetchEvents()` (or navigate) to
   load it.
-- **Configuration is merged.** Omitting `eventSource` keeps the installed
-  source; pass `eventSource: null` to remove it. The same applies to
-  `backgroundSource`. The examples reload when the event source identity
-  changes; call `refetchEvents()` explicitly when application-owned query
-  parameters change without replacing that function.
+- **Configuration is merged.** Omitting `source` keeps the installed
+  source; pass `source: undefined` to remove it. The examples reload when the
+  combined source identity changes; call `refetchEvents()` explicitly when
+  application-owned query parameters change without replacing that function.
 - **Listen to DOM events.** Use `addEventListener("calendar:select", ...)`
   and remove it on unmount. The events bubble and are composed.
 - **Do not recreate the element on every render.** Keep the same node and
@@ -65,8 +64,8 @@ export function Calendar({ events, resources, options, onSelect }) {
 
   useEffect(() => {
     const el = ref.current;
-    if (el && options?.eventSource) void el.refetchEvents();
-  }, [options?.eventSource]);
+    if (el && options?.source) void el.refetchEvents();
+  }, [options?.source]);
 
   useEffect(() => {
     const el = ref.current;
@@ -114,7 +113,7 @@ onMounted(() => {
   el.value.events = props.events;
   el.value.resources = props.resources;
   el.value.configure(props.options);
-  if (props.options.eventSource) void el.value.refetchEvents();
+  if (props.options.source) void el.value.refetchEvents();
   el.value.addEventListener("calendar:select", onSelect);
 });
 
@@ -145,7 +144,7 @@ watch(
 );
 
 watch(
-  () => props.options.eventSource,
+  () => props.options.source,
   (source) => {
     if (el.value && source) void el.value.refetchEvents();
   },
@@ -161,7 +160,7 @@ Notes:
 
 - Do not put `:events="events"` on the tag: Vue would set an attribute, not
   the property. Assign it in `onMounted`/`watch` as shown.
-- If `options` contains `eventSource`, watch it and call `refetchEvents()`
+- If `options` contains `source`, watch it and call `refetchEvents()`
   after `configure()`, otherwise the new source is installed but not loaded.
 
 ## Svelte
@@ -183,8 +182,8 @@ Notes:
 
   function applyOptions(element, nextOptions) {
     element.configure(nextOptions);
-    if (nextOptions.eventSource !== loadedSource) {
-      loadedSource = nextOptions.eventSource;
+    if (nextOptions.source !== loadedSource) {
+      loadedSource = nextOptions.source;
       if (loadedSource) void element.refetchEvents();
     }
   }
@@ -247,7 +246,7 @@ await import("@lekoala/calendar/define");
 await customElements.whenDefined("calendar-view");
 el.events = events;
 el.configure(options);
-if (options?.eventSource) await el.refetchEvents();
+if (options?.source) await el.refetchEvents();
 ```
 
 An empty `<calendar-view>` host may be rendered on the server; the client

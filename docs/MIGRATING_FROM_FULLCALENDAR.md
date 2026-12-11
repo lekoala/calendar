@@ -1,6 +1,6 @@
 # Migrating from FullCalendar to `@lekoala/calendar`
 
-This guide targets **`@lekoala/calendar` 0.4.x** and applications using **FullCalendar v6 or v7**. Examples use vanilla JavaScript; the same `<calendar-view>` element can be mounted from a framework, but this package does not provide a React/Vue/Angular adapter.
+This guide targets **`@lekoala/calendar` 0.6.x** and applications using **FullCalendar v6 or v7**. Examples use vanilla JavaScript; the same `<calendar-view>` element can be mounted from a framework, but this package does not provide a React/Vue/Angular adapter.
 
 **This is not a drop-in replacement.** FullCalendar is a broad calendar platform with plugins and built-in application UI. `@lekoala/calendar` is a smaller, framework-agnostic Web Component focused on time grids, resource scheduling, and explicit integration seams. Migrate if its supported views and application-owned UI model fit your use case; keep FullCalendar if you depend on timeline, built-in recurrence, or other features listed below.
 
@@ -37,7 +37,7 @@ fc.render();
 
 For **FullCalendar v6**, the equivalent imports are from `@fullcalendar/core`, `@fullcalendar/timegrid`, etc. The initialization pattern (`new Calendar(...)`, `render()`) is similar, but its CSS setup differs from v7. See the [official v6 → v7 guide](https://fullcalendar.io/docs/upgrading-from-v6-js) rather than mixing package generations.
 
-### `@lekoala/calendar` 0.4
+### `@lekoala/calendar` 0.6
 
 ```bash
 npm install @lekoala/calendar temporal-polyfill
@@ -87,7 +87,7 @@ The `week` and `month` views ignore `dayCount`. For rolling views (`day`, `three
 
 ### Configuration
 
-| FullCalendar option / API | `@lekoala/calendar` 0.4 |
+| FullCalendar option / API | `@lekoala/calendar` 0.6 |
 | --- | --- |
 | `initialView` / `changeView()` | `view` attribute / `setView(name)` |
 | `initialDate` / `gotoDate()` | `date` attribute / `gotoDate(date)` |
@@ -105,7 +105,7 @@ The `week` and `month` views ignore `dayCount`. For rolling views (`day`, `three
 | `editable` | `configure({ editable: true })` or per-event `editable`/`movable`/`resizable` |
 | `eventAllow`, `selectAllow`, overlap/constraints | `configure({ interactionPolicy })`, using range context and application rules |
 | `eventContent` | `configure({ eventContent })`; returns DOM Node, text, or `null` |
-| `eventDidMount` / day DOM decoration | Hook `info.element` where available; otherwise `calendar:render` |
+| `eventDidMount` / day DOM decoration | Hook `info.element` where available; otherwise delegated behavior from `calendar:render` |
 | `businessHours` | Build `backgrounds` and evaluate your own policy (not automatic) |
 
 There is no `slotDuration` equivalent: the grid's hour lines are fixed at 60-minute steps, and `slotLabelInterval` controls label density, not the grid's slot size. Snapping granularity is `snapDuration`.
@@ -114,7 +114,7 @@ There is no `slotDuration` equivalent: the grid's hour lines are fixed at 60-min
 
 FullCalendar accepts forgiving event input: it can infer `allDay`, accept an event without `end`, and parse date-time strings without an explicit named zone. `@lekoala/calendar` intentionally does **not**: every event must have `id`, `start`, and `end`, with a matching canonical type.
 
-| FullCalendar input | Calendar 0.4 input |
+| FullCalendar input | Calendar 0.6 input |
 | --- | --- |
 | `start`/`end` as JS `Date` or a permissive ISO string | Timed: `Temporal.ZonedDateTime` or ISO **with offset and named IANA zone** |
 | Date-only event, optionally inferred `allDay` | Explicit `allDay: true`, `YYYY-MM-DD`/`Temporal.PlainDate` bounds |
@@ -194,16 +194,16 @@ function mapEvent(raw) {
 }
 ```
 
-This is **an example adapter**, not a general date parser. Offset-less local datetimes require an explicit resolution policy (including DST ambiguity); never silently append `Z` or guess the browser zone. If your backend already provides canonical named-zone strings, keep them unchanged. If an event uses `resourceIds: [...]` or a recurring group, define application semantics before flattening it into the single `resourceId` of Calendar 0.4.
+This is **an example adapter**, not a general date parser. Offset-less local datetimes require an explicit resolution policy (including DST ambiguity); never silently append `Z` or guess the browser zone. If your backend already provides canonical named-zone strings, keep them unchanged. If an event uses `resourceIds: [...]` or a recurring group, define application semantics before flattening it into the single `resourceId` of Calendar 0.6.
 
 ## 4. Replace FullCalendar event sources
 
-FullCalendar's `events` function receives `fetchInfo` with JS `Date` / string boundaries and uses `successCallback`/`failureCallback` (or a returned promise). `@lekoala/calendar` accepts an async function that **returns an array**, with abort and stale-response protection provided by the component.
+FullCalendar's `events` function receives `fetchInfo` with JS `Date` / string boundaries and uses `successCallback`/`failureCallback` (or a returned promise). `@lekoala/calendar` accepts an async function that **returns a data snapshot** (`{ events, backgrounds?, resources? }`), with abort and stale-response protection provided by the component.
 
 ```js
 calendar.configure({
   timeZone: "Europe/Brussels",
-  eventSource: async ({ start, end, resourceIds, signal }) => {
+  source: async ({ start, end, resourceIds, signal }) => {
     // start/end: Temporal.PlainDate, end exclusive.
     const query = new URLSearchParams({
       start: start.toString(),
@@ -213,7 +213,7 @@ calendar.configure({
 
     const response = await fetch(`/api/events?${query}`, { signal });
     if (!response.ok) throw new Error(`Loading failed: ${response.status}`);
-    return (await response.json()).map(mapEvent);
+    return { events: (await response.json()).map(mapEvent) };
   },
 });
 
@@ -221,11 +221,11 @@ await calendar.refetchEvents(); // Configuring a source does not load it.
 ```
 
 - A source's `start`/`end` are **civil `PlainDate` bounds**, not FullCalendar's zoned JS `Date` bounds. Adapt your endpoint query contract accordingly.
-- `resourceIds: []` means **no filter**, not "load no resources". The array reflects selected resources even in solo views.
-- Configure `backgroundSource` separately for background ranges. Its response replaces only backgrounds; `eventSource` owns only events.
+- `resourceIds: []` means **no filter**, not "load no resources". The array reflects the resources rendered when the request starts, even in solo views; use application-owned criteria rather than forwarding it blindly when the response itself discovers resources.
+- Return `backgrounds` beside `events` when the same endpoint owns both collections. If separate endpoints really exist, compose them inside `source` with `Promise.all`; the legacy split `eventSource`/`backgroundSource` callbacks remain a compatibility form.
 - Use `calendar:loading`, `calendar:loaderror` and `aria-busy` for loading UI. Old requests are aborted and stale results ignored; a failed request keeps the previous valid state.
-- An application that already has complete in-memory data can use `calendar.events = rows.map(mapEvent)` instead of a source.
-- FullCalendar's multiple `eventSources`, source-specific colors, JSON feed URLs, built-in refetch strategy, and caches are **not** mirrored by a general source registry. Compose them in your adapter if needed.
+- An application that already has complete in-memory data can use `calendar.setData({ events: rows.map(mapEvent) })` instead of a source.
+- FullCalendar's multiple `eventSources`, source-specific colors, JSON feed URLs, built-in refetch strategy, and caches are **not** mirrored by a general source registry. Compose them in your `source` callback if needed.
 
 ## 5. Move the toolbar into your application
 
@@ -256,11 +256,11 @@ calendar.addEventListener("calendar:viewchange", ({ detail }) => {
 });
 ```
 
-`calendar:render` fires after the DOM subtree is in place; it is useful for presentation/decorating rendered columns. Unlike FullCalendar's `datesSet`, it also runs after data renders, so **do not** use it as an unconditional fetch or navigation trigger.
+`calendar:render` fires after the DOM subtree and internal post-render work are in place; it is useful for reading rendered state or delegated integration. Unlike FullCalendar's `datesSet`, it also runs after data renders, so **do not** use it as an unconditional fetch or navigation trigger.
 
 ## 6. Replace callbacks with DOM events
 
-| FullCalendar | Calendar 0.4 |
+| FullCalendar | Calendar 0.6 |
 | --- | --- |
 | `eventClick(info)` | `calendar:eventclick` — `event.detail.event` |
 | `select(info)` / some `dateClick` flows | `calendar:select` — `detail.{ start, end, resourceId, allDay }` |
@@ -313,7 +313,7 @@ For `calendar:select`, there is no changed event and no `revert()`. **Time-grid 
 
 ## 7. Map constraints and event overlap rules
 
-FullCalendar offers `eventAllow`, `selectAllow`, `eventOverlap`, `selectOverlap`, `businessHours` and several constraints. Calendar 0.4 provides a single **synchronous** `interactionPolicy({ action, event, target, context, now })` gate for user-initiated select/move/resize/external interactions.
+FullCalendar offers `eventAllow`, `selectAllow`, `eventOverlap`, `selectOverlap`, `businessHours` and several constraints. Calendar 0.6 provides a single **synchronous** `interactionPolicy({ action, event, target, context, now })` gate for user-initiated select/move/resize/external interactions.
 
 ```js
 calendar.configure({
@@ -328,7 +328,7 @@ calendar.configure({
 
 `context.events.overlapping` contains the canonical events intersecting the **whole proposed range**, filtered to the target resource when one is selected. `context.backgrounds.overlapping` and `.covering` can support availability windows. The policy returns `true`, `false`, or a refusal reason string. It is called during pointer/keyboard gestures, including on release, but **not** by `addEvent()`, `updateEvent()`, `moveEvent()` or `resizeEvent()` invoked programmatically. Recheck authoritative rules on the server.
 
-**Do not copy FullCalendar `eventOverlap: false` into a blanket assumption that the new core prevents collisions.** Calendar 0.4 renders overlaps; the application chooses which overlap rules to enforce.
+**Do not copy FullCalendar `eventOverlap: false` into a blanket assumption that the new core prevents collisions.** Calendar 0.6 renders overlaps; the application chooses which overlap rules to enforce.
 
 ## 8. Resources, backgrounds, and rendering
 
@@ -347,7 +347,7 @@ Resource grouping is **one visual level**, not a tree. Each event belongs to one
 
 ### Backgrounds
 
-FullCalendar background events (`display: "background"`, `businessHours`, blocking windows) should be mapped explicitly to `calendar.backgrounds` or `configure({ backgroundSource })`. Calendar 0.4 treats backgrounds as **visual geometry**, not built-in business rules. Month does not render background ranges; list renders inert background rows when `listBackgrounds` opts in, with optional `backgroundContent`. Check them in `interactionPolicy` or in your server if they should constrain interaction.
+FullCalendar background events (`display: "background"`, `businessHours`, blocking windows) should be mapped explicitly to `calendar.backgrounds` or returned as `backgrounds` from the combined `source`. Calendar 0.6 treats backgrounds as **visual geometry**, not built-in business rules. Month does not render background ranges; list renders inert background rows when `listBackgrounds` opts in, with optional `backgroundContent`. Check them in `interactionPolicy` or in your server if they should constrain interaction.
 
 ### Custom content and styling
 
@@ -362,19 +362,19 @@ calendar.configure({
 });
 ```
 
-This is a **Light DOM** component. Use your own CSS against `.calendar-view`, `.cv-event`, etc., and override tokens such as `--calendar-accent`, `--calendar-surface`, `--calendar-event-bg`, or `--calendar-column-min`. Content hooks return **text or DOM Nodes**, not HTML strings (strings are escaped as text). Unlike FullCalendar's richer render lifecycle, custom DOM decoration is usually owned by the hook's `element` or by `calendar:render`.
+This is a **Light DOM** component. Use your own CSS against `.calendar-view`, `.cv-event`, etc., and override tokens such as `--calendar-accent`, `--calendar-surface`, `--calendar-event-bg`, or `--calendar-column-min`. Content hooks return **text or DOM Nodes**, not HTML strings (strings are escaped as text). Unlike FullCalendar's richer render lifecycle, custom content is owned by the hook's `element`; renderer-owned structure outside those hooks is private. `calendar:render` supports reading documented attributes and installing delegated behavior, not arbitrary DOM mutation.
 
 ## 9. What does *not* migrate one-for-one
 
 - **Recurring events / RRule / series editing:** expand occurrences in a service or adapter before passing them to the calendar; keep series metadata in `extendedProps`.
-- **Timeline, Gantt, multi-month, custom view plugins, virtualized resource trees:** no equivalent in 0.4.
+- **Timeline, Gantt, multi-month, custom view plugins, virtualized resource trees:** no equivalent.
 - **Built-in toolbar, date picker, popovers, event editor, week-number UI:** compose in the host application. `calendar:moreclick`, `calendar:eventclick`, and other intents help, but they do not instantiate application UI.
 - **FullCalendar resource hierarchies, multi-resource event assignment and group-coupled dragging:** not supported as equivalent core behaviors. One-level `resourceGroups` are just headers.
 - **Timed ↔ all-day dragging:** remains unimplemented. All-day drag, keyboard day moves and day-edge resize (API, handles, keyboard) **are** implemented.
 - **Month/list dragging or selecting arbitrary multi-day spans:** no equivalent; month supports a single civil day selection and list is read-only.
-- **Multiple event feeds and URL-based feed machinery:** aggregate in `eventSource` or application state.
+- **Multiple event feeds and URL-based feed machinery:** aggregate in the combined `source` callback or application state.
 - **View- and event-specific plugin callbacks, automatic calendar `eventChange` notifications:** use documented intents for user gestures and explicit mutation APIs for app/server updates. `updateEvent()` does not emit a FullCalendar-style `eventChange` event.
-- **Automatic responsive view switching:** the host chooses views. Calendar 0.4 scrolls dense grids horizontally; it does not automatically hide columns/resources.
+- **Automatic responsive view switching:** the host chooses views. Calendar 0.6 scrolls dense grids horizontally; it does not automatically hide columns/resources.
 
 ## 10. Migration checklist
 

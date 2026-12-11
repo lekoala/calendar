@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   getDayCount,
@@ -224,4 +225,31 @@ test("stepAnchor pages by the effective visible count", () => {
   assert.deepEqual(iso(getVisibleDates("2026-09-04", "day", options)), ["2026-09-04", "2026-09-07"]);
   assert.equal(stepAnchor("2026-09-04", "day", 1, options).toString(), "2026-09-08");
   assert.equal(stepAnchor("2026-09-04", "day", -1, options).toString(), "2026-09-02");
+});
+
+test("shared navigation conformance fixtures match the public derivation contract", () => {
+  /** @type {Array<{ name: string, view: string, date: string, options: object, dates: string[], range: { start: string, end: string }, next: string, previous: string }>} */
+  const fixtures = JSON.parse(
+    readFileSync(new URL("../fixtures/date-navigation.json", import.meta.url), "utf8"),
+  );
+  for (const fixture of fixtures) {
+    assert.deepEqual(
+      iso(getVisibleDates(fixture.date, fixture.view, fixture.options)),
+      fixture.dates,
+      fixture.name,
+    );
+    const range = getViewRange(fixture.date, fixture.view, fixture.options);
+    assert.equal(range.start.toString(), fixture.range.start, fixture.name);
+    assert.equal(range.end.toString(), fixture.range.end, fixture.name);
+    assert.equal(
+      stepAnchor(fixture.date, fixture.view, 1, fixture.options).toString(),
+      fixture.next,
+      fixture.name,
+    );
+    assert.equal(
+      stepAnchor(fixture.date, fixture.view, -1, fixture.options).toString(),
+      fixture.previous,
+      fixture.name,
+    );
+  }
 });

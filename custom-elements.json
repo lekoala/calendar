@@ -89,6 +89,11 @@
             },
             {
               "kind": "method",
+              "name": "setData",
+              "description": "Atomically replace the collections present in `data`."
+            },
+            {
+              "kind": "method",
               "name": "setView"
             },
             {
@@ -187,10 +192,6 @@
             {
               "kind": "method",
               "name": "removeExternalDrop"
-            },
-            {
-              "kind": "method",
-              "name": "batch"
             },
             {
               "kind": "method",

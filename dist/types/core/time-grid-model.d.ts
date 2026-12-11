@@ -13,7 +13,7 @@ export declare function deriveTimedColumn(column: import("./resources.js").TimeG
     pxPerMinute: number;
 }): {
     events: {
-        event: import("./model.js").NormalizedEvent;
+        event: Readonly<Required<Pick<import("./model.js").CalendarEvent, "allDay" | "classNames" | "extendedProps" | "id">> & import("./model.js").CalendarEvent>;
         start: number;
         end: number;
         column: number;
@@ -28,7 +28,7 @@ export declare function deriveTimedColumn(column: import("./resources.js").TimeG
     backgrounds: {
         start: number;
         end: number;
-        background: import("./model.js").NormalizedBackground;
+        background: Readonly<Required<Pick<import("./model.js").CalendarBackground, "allDay" | "classNames" | "extendedProps" | "id">> & import("./model.js").CalendarBackground>;
         geometry: {
             top: number;
             height: number;

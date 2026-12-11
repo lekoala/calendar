@@ -144,7 +144,7 @@ Potential future fields: `order`, rendering metadata. Avoid hierarchy API until 
 
 ## Resource groups
 
-One-level visual grouping for resource views. Groups label and order columns only: they never select, filter or constrain their members, so filtering stays application-side through `resourceIds`.
+One-level visual grouping for resource views. Groups label and order columns only: they never select, filter or constrain their members, so filtering stays application-side through application-owned resource criteria.
 
 ```js
 calendar.resourceGroups = [
@@ -192,8 +192,7 @@ calendar.configure({
   slotLabelInterval: 60,
   allDaySlot: true,
   listBackgrounds: false,
-  eventSource,
-  backgroundSource,
+  source,
   eventContent,
   dayHeaderContent,
   resourceHeaderContent,
@@ -267,18 +266,30 @@ Configuration and collection setters validate at entry, synchronously:
 
 - `configure()` throws a `TypeError` before merging anything when a numeric option is not a finite positive number (`pxPerMinute`, `slotLabelInterval`), a duration does not resolve to a positive whole number of minutes without a relative-to anchor (`snapDuration`, `defaultTimedEventDuration` — calendar-unit durations such as `{ months: 1 }` and fractional minutes such as 90 seconds are rejected, because every consumer adds integer `{ minutes }` fields), `dayCount` is not a safe positive integer, `firstDay`/`hiddenDays` are not ISO weekdays, `timeZone` is not a valid IANA name, `locale` is not a valid BCP 47 tag (a blank string stays valid and means no locale), `editable`/`allDaySlot` are not booleans, `listBackgrounds` is neither boolean nor predicate, or a hook/source/policy option is not a function. The JavaScript surface does not coerce: `dayCount: "7"` or `pxPerMinute: true` are rejected, never reinterpreted (HTML attributes remain the string-parsing surface). A rejected call leaves the running configuration untouched.
 - The `events`, `resources` and `backgrounds` setters normalize the whole collection before replacing state, and reject duplicate ids after normalization (`42` and `"42"` are the same id); `resourceGroups` keeps its long-standing first-wins rule for duplicate group ids, since grouping is ordering and labels only. `addEvent()` likewise refuses an id that is already present. A malformed item — a string `classNames` or one with non-string entries, non-plain-object `extendedProps` (a `Map`, `Set` or class instance would lose its content in a spread), an empty id — throws instead of being silently reinterpreted.
-- A source that resolves to anything but an array — including `null`/`undefined` from a forgotten `return` — is a load error, not an empty result: `calendar:loaderror` fires and the previous events and backgrounds stay in place. Both collections normalize before either publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
+- A legacy `eventSource`/`backgroundSource` that resolves to anything but an array — including `null`/`undefined` from a forgotten `return` — is a load error, not an empty result. A combined `source` must resolve to an object; every collection it contains must be a valid array. In both cases `calendar:loaderror` fires and no collection publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
 - Assigning `calendar.date` validates synchronously and throws for an unparseable value, instead of surfacing an unhandled rejection from `gotoDate()`.
 
 ## Sources
 
+The preferred source is one range-scoped callback returning a coherent data
+snapshot:
+
 ```js
-async function eventSource({ start, end, resourceIds, signal, calendar }) {
-  return [];
-}
+calendar.configure({
+  source: async ({ start, end, signal }) => {
+    const data = await fetchSchedule({ start, end, signal });
+    return {
+      events: data.events,
+      backgrounds: data.backgrounds,
+      resources: data.resources,
+    };
+  },
+});
 ```
 
-`start/end` are Temporal values. `resourceIds` reflects the selected resources, not the renderer type:
+`start/end` are `Temporal.PlainDate` values and `end` is exclusive.
+`resourceIds` reflects the rendered resources at the start of the request,
+not the renderer type:
 
 ```text
 timeGrid + resource A -> ["resource-a"]
@@ -288,22 +299,73 @@ calendar without resources -> []
 
 `[]` means no resource filter. Showing nothing when nothing is selected is an application policy, not encoded in this contract.
 
-`eventSource` and `backgroundSource` are independent: `refetchEvents()` runs
-both, and each one replaces only the collection it owns. Configuring a single
-source leaves the other collection alone, so `addEvent()`, `updateEvent()`,
-`removeEvent()` and the `backgrounds` setter applied while a request is in
-flight survive its resolution. Obsolete requests abort, and a stale
-completion never overwrites newer state.
+Do not forward `resourceIds` blindly when the response itself owns
+`resources`: those ids are derived from the resources rendered when the
+request starts, so a response that narrows them would otherwise become the
+constraint of the next broader request. Forward `resourceIds` when resource
+selection is application-owned and stable (typically when the source does not
+return `resources`), or use separate application-owned filter criteria in the
+callback closure when the source dynamically discovers resources.
 
-During a single `refetchEvents()`, `eventSource` and `backgroundSource`
-receive the same `AbortSignal` and the same query parameters (`start`, `end`,
+Every property of the result is optional. The calendar normalizes all present
+collections before publishing any of them:
+
+| Result | Meaning |
+| --- | --- |
+| property absent | collection not concerned |
+| `events: []` | replace events with an empty collection |
+| `events: [...]` | replace events |
+| `resources: [...]` | replace rendered resources |
+| `events: null`, `events: undefined`, or a non-array | load error |
+| any invalid collection | no collection publishes |
+
+The same rules apply to `backgrounds` and `resources`. A collection present
+with an `undefined` value is still present: omit the property instead when it
+is not concerned.
+
+`source` may publish dynamically discovered resources. Their publication does
+not re-enter the source: otherwise the response would invalidate the scope
+that produced it. Resource selection and filter criteria remain application
+state. Capture them in the source callback and call `refetchEvents()` when
+they change. The next query still receives the resource ids rendered at that
+moment, because that is the visible scope the request is for; whether those
+ids should constrain the endpoint is the distinction described above.
+
+For application-owned snapshots, `setData()` is the synchronous counterpart
+of the same publication path:
+
+```js
+calendar.setData({ events, backgrounds, resources });
+```
+
+Absent properties stay untouched; present properties replace their collection
+atomically. A rejected payload throws before any state changes.
+
+`eventSource` and `backgroundSource` remain supported as the compatibility
+form for separate endpoints. They cannot be combined with `source`;
+`configure()` rejects that mixture before merging it. Because configuration
+is merged, switching an existing calendar from the legacy form to the
+combined source also clears the old keys explicitly:
+
+```js
+calendar.configure({ source, eventSource: undefined, backgroundSource: undefined });
+```
+
+In the legacy form,
+`refetchEvents()` runs both sources and each one replaces only the collection
+it owns. Configuring a single legacy source leaves the other collection
+alone, so incremental mutations applied while a request is in flight survive
+its resolution.
+
+During a single `refetchEvents()`, all configured legacy sources receive the
+same `AbortSignal` and the same query parameters (`start`, `end`,
 `resourceIds`). A new refetch creates a new signal and aborts the previous
 one. The query object itself is not guaranteed to be shared: key per-request
-state by `signal`. If either source rejects, the refetch publishes neither
-collection.
+state by `signal`. If a source rejects or returns invalid data, the refetch
+publishes nothing.
 
 Pending work is also invalidated when configured sources, the time zone,
-the effective range or the selected resource IDs change. Outside
+the effective range or the rendered resource IDs change. Outside
 navigation methods, use `refetchEvents()` to load the new scope.
 
 ## Navigation
@@ -332,6 +394,27 @@ one. Ignoring the return keeps the previous fire-and-forget behavior.
 can be awaited uniformly.
 An aborted load settles its public promise as soon as it is canceled.
 A source that ignores cancellation can finish later without publishing its data.
+
+The `dates` export exposes the same civil navigation derivation as the
+element, for external navigators in a browser runtime. The package entry also
+defines the custom-element class, so it is not a server-side helper module:
+
+```js
+import { dates } from "@lekoala/calendar";
+
+dates.getViewRange(date, view, options);    // half-open source range
+dates.getVisibleDates(date, view, options); // rendered columns/groups
+dates.stepAnchor(date, view, 1, options);   // next anchor (-1 for previous)
+```
+
+These helpers answer respectively which period to load, which days will be
+rendered, and where navigation lands. Hidden days shrink rendered weeks but
+extend rolling views so their effective `dayCount` remains visible; range
+ends are exclusive; month steps by calendar months. Shared JSON conformance
+fixtures live in `test/fixtures/date-navigation.json` so a server-side or
+non-JavaScript implementation can verify the same cases without importing
+the browser package entry. The smaller mini-calendar helpers (`getMonthWeeks`,
+`startOfWeek`, `toPlainDate`) remain on the same object.
 
 A malformed `date` attribute (`date="nope"`) does not throw inside the
 render frame: the anchor falls back to today in the configured zone and the
@@ -593,8 +676,9 @@ calendar.getEventById(id)
 calendar.addEvent(event)
 calendar.updateEvent(event)
 calendar.removeEvent(id)
-calendar.batch(() => { ... })
 ```
+
+Synchronous mutations are already coalesced into the next animation-frame render; there is no render-batching API.
 
 Non-pointer equivalents of the drag and resize interactions. They run the same optimistic commit (event, `revert()`, synchronous `preventDefault()` handling) and return the optimistic event, or `null` when rejected immediately:
 
@@ -673,6 +757,10 @@ Rules:
   policy state are picked up at the next target change or drop;
 - Escape, pointer cancellation, lost capture, source removal and calendar
   disconnect cancel placement. A drag suppresses the residual source click;
+- the registration is configuration-like and survives a reconnect, but the
+  listeners are attached only while the calendar is connected. Disconnecting
+  restores the source element's previous `draggable` state; discarding the
+  source or its registration permanently is `removeExternalDrop(el)`;
 - touch/keyboard use the paste path installed by the application (e.g. the
   move workbench pastes the armed item). `nativeEvent` is the originating
   `PointerEvent` for mouse placement or `DragEvent` for native HTML5 DnD.
@@ -727,7 +815,7 @@ calendar.addEventListener("calendar:loading", (event) => {
 });
 ```
 
-`calendar:render` fires once the rendered subtree exists, with `detail: { view, dates, resources, partial }`. It is the supported way to decorate rendered columns; listeners that mutate state simply queue the next frame, like any other mutation. `partial` is `true` when the renderer reconciled the existing subtree in place (`updateEvent()` in time grids or month) and `false` for a full rebuild. Because a partial render keeps existing nodes, decorators must be idempotent: re-apply their state to the current nodes instead of appending a new node on every event.
+`calendar:render` fires once the rendered subtree exists and the render's internal post-insertion work (focus restoration, announcements and aging timers) has settled, with `detail: { view, dates, resources, partial }`. It is a notification for reading rendered state and installing delegated application behavior; content changes belong to the content hooks. Listeners that mutate state simply queue the next frame, like any other mutation. `partial` is `true` when the renderer reconciled the existing subtree in place (`updateEvent()` in time grids or month) and `false` for a full rebuild. Because a partial render keeps existing nodes, applications must not infer lifecycle from node replacement: hook-owned content may survive, and renderer-owned structure is private either way.
 
 A full render replaces the grid subtree. A time-grid render triggered only by `updateEvent()` reconciles timed segments in place: unchanged events keep their node, and that node keeps its position, custom content and focus, while its geometry and neighbor magnetism are refreshed. The changed event gets a fresh node and fresh handlers. The shell (scroller, headers, all-day lane, now indicator, external placement) stays mounted. A structural all-day change, `addEvent()`/`removeEvent()`, a refetch, a navigation or a view change still rebuilds the subtree. When focus was inside an event node, the calendar restores it to the same rendered segment (event id + date + resource) after a rebuild, and preserves `scrollTop`/`scrollLeft`; focus outside the calendar is never stolen. Replacing the node under an active pointer gesture cancels that gesture, removes its mirror/ghost, and commits nothing. An in-place update of another event does not interrupt the gesture: its layout edges are refreshed and cached validation is re-evaluated against the new state. Applications that need transactional gestures should not trigger a structural render mid-drag.
 
@@ -735,12 +823,15 @@ A full render replaces the grid subtree. A time-grid render triggered only by `u
 
 `dispatchEvent()` is synchronous: `preventDefault()` must be called synchronously during dispatch. `detail.revert()` is idempotent and may be called later, after an `await`.
 
-A deferred `revert()` addresses its event by id and only undoes the write it
-created. Every newer write of that event's placement — a move, a resize,
-`updateEvent()` (including a realtime echo), a refetch — supersedes it, so
-the call is a no-op instead of resurrecting stale state, landing on another
-event, or overwriting a newer write that happens to reproduce the same range
-(the A → B → C → B sequence).
+A deferred `revert()` addresses its event by id and only undoes the exact
+canonical object write it created. Canonical event objects are immutable by
+contract: every newer write — a move, a resize, `updateEvent()` (including a
+realtime echo), collection replacement or a refetch — creates a fresh object,
+and a revert itself creates another fresh object. A stale call is therefore a
+no-op instead of resurrecting stale state, landing on another event, or
+overwriting a newer write that happens to reproduce the same range (the
+A → B → C → B sequence). Mutating objects returned by the calendar is not a
+supported way to bypass that invariant.
 
 `calendar:eventmove` / `calendar:eventresize` are optimistic reversible mutations:
 
@@ -803,19 +894,66 @@ is `false`. The month day cell is a whole civil day with no time geometry, so
 its selection is all-day: `start`/`end` are `Temporal.PlainDate` and `allDay`
 is `true`, matching the all-day model rather than a 24-hour timed range.
 
+## DOM contract
+
+The element uses Light DOM, but Light DOM is not shared ownership. Generated
+nodes remain the renderer's private projection of canonical state. A small
+set of attributes is public for reading and delegated application behavior:
+
+| Contract item | Status |
+| --- | --- |
+| `data-event-id` on rendered event segments | public, read-only |
+| `data-date` on day cells/columns/groups | public, read-only |
+| `data-resource-id` on resource headers/columns | public, read-only |
+| `data-temporal-state` on rendered event segments | public, read-only |
+| `data-revealed` on a highlighted event segment | public, read-only |
+| `data-focus-key` | private |
+| `.cv-*` classes | styling hooks only, not behavioral API |
+| node structure, ordering and parentage | private |
+
+These attributes are guaranteed only on the node categories listed above;
+their absence from another node is not a bug. Reading them for delegation is
+supported:
+
+```js
+calendar.addEventListener("pointerover", (event) => {
+  const node = event.target.closest("[data-event-id]");
+  if (!node) return;
+  const item = calendar.getEventById(node.dataset.eventId);
+  // Render the application-owned tooltip.
+});
+```
+
+Changing event geometry, moving nodes, replacing cells or depending on the
+exact child structure is unsupported: a later render may replace or reconcile
+that subtree. Use content hooks for owned content, public mutation methods
+for state, and `calendar:render` for reading or delegated integration.
+
 ## Renderers
 
 Hooks return `Node | string | null`. Hook output is appended inside a core-owned accessible wrapper (for example a focusable event button), so custom content never removes the accessible name or activation behavior. Strings are treated as text.
 
 ```js
-eventContent({ event, date, resource, temporalState, element }) {
+eventContent({ event, date, resource, temporalState, view, surface, element }) {
+  if (surface === "month") return event.title;
   const node = document.createElement("span");
   node.textContent = event.title;
   return node;
 }
 ```
 
-Hooks: `eventContent`, `dayHeaderContent`, `resourceHeaderContent`, `resourceGroupContent`, `slotLabelContent`, `moreLinkContent`, `backgroundContent`. Do not add further hooks before a use case requires them. Do not add `innerHTML`/`allowHtml` configuration.
+Hooks: `eventContent`, `dayHeaderContent`, `resourceHeaderContent`, `resourceGroupContent`, `slotLabelContent`, `moreLinkContent`, `backgroundContent`. Every hook receives `view`, the configured calendar view. `eventContent` also receives `surface`, the concrete place where the event segment is rendered:
+
+| `view` | possible event `surface` |
+| --- | --- |
+| `day`, `threeDays`, `week` | `timeGrid`, `allDay` |
+| `resourceDay`, `resourceThreeDays` | `timeGrid`, `allDay` |
+| `month` | `month` |
+| `list` | `list` |
+
+`view` answers which representation is active; `surface` answers which part
+of that representation is painting this event. A rolling `dayCount` does not
+create another view name. Do not add further hooks before a use case requires them. Do not add `innerHTML`/`allowHtml` configuration.
 
 When a time-grid or month render is triggered only by `updateEvent()`,
 unchanged event nodes keep their existing DOM and custom content while they
@@ -842,7 +980,7 @@ eventContent({ event, element }) {
 }
 ```
 
-Applications that need to decorate something no hook owns — a whole day column, for instance — listen for `calendar:render` instead.
+Applications that need behavior no hook owns — a whole-column delegated tooltip, for instance — read the public attributes and install delegated listeners from `calendar:render` instead of mutating renderer-owned nodes.
 
 ## Zero-duration timed events
 

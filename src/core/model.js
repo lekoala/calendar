@@ -11,12 +11,12 @@ import { Temporal } from "temporal-polyfill";
  * @property {boolean} [editable]
  * @property {boolean} [movable]
  * @property {boolean} [resizable]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**
- * @typedef {Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent} NormalizedEvent
+ * @typedef {Readonly<Required<Pick<CalendarEvent, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarEvent>} NormalizedEvent
  */
 
 /**
@@ -33,8 +33,8 @@ import { Temporal } from "temporal-polyfill";
  * @property {boolean} [editable]
  * @property {boolean} [movable]
  * @property {boolean} [resizable]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**
@@ -44,8 +44,8 @@ import { Temporal } from "temporal-polyfill";
  * @property {boolean} [selectable]
  * @property {boolean} [droppable]
  * @property {string} [groupId] id of the single-level visual group this resource belongs to
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**
@@ -55,8 +55,8 @@ import { Temporal } from "temporal-polyfill";
  * @property {unknown} end
  * @property {string} [resourceId]
  * @property {boolean} [allDay] when true, boundaries are civil `Temporal.PlainDate`
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**
@@ -300,38 +300,6 @@ export function normalizeEvent(event) {
 }
 
 /**
- * Equality of one range boundary. Timed and civil bounds never compare equal
- * across types, mirroring the strictness of `normalizeRangeBound`.
- *
- * @param {unknown} a
- * @param {unknown} b
- * @returns {boolean}
- */
-function sameBound(a, b) {
-  if (a === b) return true;
-  if (a instanceof Temporal.ZonedDateTime && b instanceof Temporal.ZonedDateTime) return a.equals(b);
-  if (a instanceof Temporal.PlainDate && b instanceof Temporal.PlainDate) return a.equals(b);
-  return false;
-}
-
-/**
- * Structural equality over the three fields a move/resize commit owns.
- * Callers use it to check that a placement they applied is still the one in
- * state before undoing it.
- *
- * @param {{ start?: unknown, end?: unknown, resourceId?: string | null }} a
- * @param {{ start?: unknown, end?: unknown, resourceId?: string | null }} b
- * @returns {boolean}
- */
-export function sameRange(a, b) {
-  return (
-    sameBound(a.start, b.start) &&
-    sameBound(a.end, b.end) &&
-    (a.resourceId ?? null) === (b.resourceId ?? null)
-  );
-}
-
-/**
  * @param {Partial<CalendarEvent>} event
  * @param {boolean} [calendarEditable]
  * @returns {boolean}
@@ -350,7 +318,7 @@ export function isResizable(event, calendarEditable) {
 }
 
 /**
- * @typedef {Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource} NormalizedResource
+ * @typedef {Readonly<Required<Pick<CalendarResource, "id" | "title" | "classNames" | "extendedProps">> & CalendarResource>} NormalizedResource
  */
 
 /**
@@ -360,8 +328,8 @@ export function isResizable(event, calendarEditable) {
  * @property {boolean} [selectable]
  * @property {boolean} [droppable]
  * @property {string} [groupId]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**
@@ -397,7 +365,7 @@ export function normalizeResource(resource) {
  */
 
 /**
- * @typedef {Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup} NormalizedResourceGroup
+ * @typedef {Readonly<Required<Pick<CalendarResourceGroup, "id" | "title">> & CalendarResourceGroup>} NormalizedResourceGroup
  */
 
 /**
@@ -423,7 +391,7 @@ export function normalizeResourceGroup(resourceGroup) {
 }
 
 /**
- * @typedef {Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground} NormalizedBackground
+ * @typedef {Readonly<Required<Pick<CalendarBackground, "id" | "allDay" | "classNames" | "extendedProps">> & CalendarBackground>} NormalizedBackground
  */
 
 /**
@@ -433,8 +401,8 @@ export function normalizeResourceGroup(resourceGroup) {
  * @property {unknown} [end]
  * @property {string | number | null} [resourceId]
  * @property {boolean} [allDay]
- * @property {string[]} [classNames]
- * @property {Record<string, unknown>} [extendedProps]
+ * @property {ReadonlyArray<string>} [classNames]
+ * @property {Readonly<Record<string, unknown>>} [extendedProps]
  */
 
 /**

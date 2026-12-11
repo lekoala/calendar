@@ -499,7 +499,7 @@ test("an application refusal marks the ghost invalid and suppresses the drop", a
     calendar.addExternalDrop(
       source,
       { kind: "occurrence" },
-      { duration: 60, validate: () => "Doctor unavailable" },
+      { duration: 60, validate: () => "Resource unavailable" },
     );
     /** @param {string} type */
     const driver = (type) => (/** @type {number} */ x, /** @type {number} */ y) => {
@@ -523,7 +523,7 @@ test("an application refusal marks the ghost invalid and suppresses the drop", a
   await page.evaluate(({ x, y }) => /** @type {any} */ (globalThis).__extOver(x, y), point);
 
   await expect(page.locator(".cv-external-ghost")).toHaveClass(/cv-invalid/);
-  await expect(page.locator(".cv-external-ghost")).toHaveAttribute("data-reason", "Doctor unavailable");
+  await expect(page.locator(".cv-external-ghost")).toHaveAttribute("data-reason", "Resource unavailable");
 
   await page.evaluate(() => {
     const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
@@ -735,6 +735,41 @@ test("removeExternalDrop disarms the source; the grid stops previewing", async (
   });
   await page.evaluate(({ x, y }) => /** @type {any} */ (globalThis).__extOver(x, y), point);
   await expect(page.locator(".cv-external-ghost")).toHaveCount(0);
+});
+
+test("external drop listeners detach on disconnect and reattach with the registration", async ({ page }) => {
+  await openDemo(page, "basic");
+  await expect(page.locator(".cv-day")).toHaveCount(3);
+  await injectSource(page, { kind: "occurrence" }, { duration: 60 });
+  const point = await slotPoint(page, { time: "10:07" });
+  const outcome = await page.evaluate(async ({ x, y }) => {
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    const source = /** @type {any} */ (globalThis).__extSource;
+    const connectedDraggable = source.draggable;
+    calendar.remove();
+    const disconnectedDraggable = source.draggable;
+    /** @type {any} */ (globalThis).__extOver(x, y);
+    const disconnectedGhosts = calendar.querySelectorAll(".cv-external-ghost").length;
+    document.body.append(calendar);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const reconnectedDraggable = source.draggable;
+    /** @type {any} */ (globalThis).__extOver(x, y);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return {
+      connectedDraggable,
+      disconnectedDraggable,
+      disconnectedGhosts,
+      reconnectedDraggable,
+      reconnectedGhosts: calendar.querySelectorAll(".cv-external-ghost").length,
+    };
+  }, point);
+  expect(outcome).toEqual({
+    connectedDraggable: true,
+    disconnectedDraggable: false,
+    disconnectedGhosts: 0,
+    reconnectedDraggable: true,
+    reconnectedGhosts: 1,
+  });
 });
 
 test("a rendered all-day lane keeps the ghost when the pointer leaves it", async ({ page }) => {

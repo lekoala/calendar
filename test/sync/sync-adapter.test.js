@@ -117,17 +117,13 @@ test("decideOnConflict offers reload and reapply on a real divergence", () => {
 /**
  * Minimal calendar double: records calls, applies nothing.
  *
- * @returns {{ calls: string[], batch: (fn: () => void) => void, addEvent: () => void, updateEvent: () => void, removeEvent: () => void }}
+ * @returns {{ calls: string[], addEvent: () => void, updateEvent: () => void, removeEvent: () => void }}
  */
 function fakeCalendar() {
   /** @type {string[]} */
   const calls = [];
   return {
     calls,
-    batch(callback) {
-      calls.push("batch");
-      callback();
-    },
     addEvent() {
       calls.push("addEvent");
     },
@@ -146,7 +142,7 @@ test("applyRemoteUpdate routes created, updated and deleted", () => {
   assert.equal(applyRemoteUpdate(calendar, { type: "created", event }), true);
   assert.equal(applyRemoteUpdate(calendar, { type: "updated", event }), true);
   assert.equal(applyRemoteUpdate(calendar, { type: "deleted", id: "event-1" }), true);
-  assert.deepEqual(calendar.calls, ["batch", "addEvent", "batch", "updateEvent", "batch", "removeEvent"]);
+  assert.deepEqual(calendar.calls, ["addEvent", "updateEvent", "removeEvent"]);
 });
 
 test("applyRemoteUpdate rejects unknown types without touching the calendar", () => {

@@ -27,7 +27,6 @@ import {
   normalizeRangeBound,
   normalizeResource,
   normalizeResourceGroup,
-  sameRange,
 } from "./core/model.js";
 import { queryOverlaps, queryRangeContext } from "./core/overlaps.js";
 import { normalizePolicyDecision } from "./core/policy.js";
@@ -43,14 +42,26 @@ import { renderTimeGrid } from "./render/time-grid.js";
  * @typedef {object} EventSourceQuery
  * @property {Temporal.PlainDate} start
  * @property {Temporal.PlainDate} end
- * @property {string[]} resourceIds
+ * @property {string[]} resourceIds rendered resource ids at request start; application-owned selection/filter criteria stay in the source closure
  * @property {AbortSignal} signal
  * @property {CalendarViewElement} calendar
  */
 
 /**
+ * Data collections published atomically. An absent property leaves that
+ * collection untouched; a present property must be a valid array and replaces
+ * the whole collection.
+ *
+ * @typedef {object} CalendarData
+ * @property {import("./core/model.js").EventInput[]} [events]
+ * @property {import("./core/model.js").BackgroundInput[]} [backgrounds]
+ * @property {import("./core/model.js").ResourceInput[]} [resources]
+ */
+
+/**
  * @typedef {Pick<EventSourceQuery, "start" | "end" | "resourceIds"> & {
  *   timeZone: string,
+ *   source: CalendarConfig["source"],
  *   eventSource: CalendarConfig["eventSource"],
  *   backgroundSource: CalendarConfig["backgroundSource"],
  * }} SourceScope
@@ -62,6 +73,7 @@ import { renderTimeGrid } from "./render/time-grid.js";
  */
 function sameSourceScope(a, b) {
   return (
+    a.source === b.source &&
     a.eventSource === b.eventSource &&
     a.backgroundSource === b.backgroundSource &&
     a.timeZone === b.timeZone &&
@@ -216,6 +228,7 @@ function validateConfigOptions(options) {
     throw new TypeError("configure: labels must be an object");
   }
   const callables = [
+    "source",
     "eventSource",
     "backgroundSource",
     "eventContent",
@@ -252,8 +265,9 @@ function validateConfigOptions(options) {
  * @property {boolean} [editable]
  * @property {boolean} [allDaySlot] show the all-day lane in time grids when it has content (default true)
  * @property {boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean)} [listBackgrounds] render backgrounds as inert rows in the list view: `true` for all, a predicate to choose (default false)
- * @property {(query: EventSourceQuery) => Promise<unknown[]>} [eventSource]
- * @property {(query: EventSourceQuery) => Promise<unknown[]>} [backgroundSource]
+ * @property {(query: EventSourceQuery) => Promise<CalendarData>} [source] combined range-scoped data source; mutually exclusive with `eventSource`/`backgroundSource`
+ * @property {(query: EventSourceQuery) => Promise<unknown[]>} [eventSource] legacy event-only source, kept for compatibility
+ * @property {(query: EventSourceQuery) => Promise<unknown[]>} [backgroundSource] legacy background-only source, kept for compatibility
  * @property {import("./render/dom.js").EventContent} [eventContent]
  * @property {import("./render/dom.js").DayHeaderContent} [dayHeaderContent]
  * @property {import("./render/dom.js").ResourceHeaderContent} [resourceHeaderContent]
@@ -314,6 +328,22 @@ function validateConfigOptions(options) {
  * }) => boolean | string | null | undefined} [validate] application policy on the target; a string is the refusal reason
  */
 
+/**
+ * Registered external source plus the listeners installed on it. The element
+ * is application-owned; registrations survive a reconnect like configuration,
+ * while the listeners themselves attach only during a connected calendar
+ * session.
+ *
+ * @typedef {object} ExternalDropEntry
+ * @property {unknown} payload
+ * @property {ExternalDropMeta} meta
+ * @property {boolean} wasDraggable
+ * @property {(event: DragEvent) => void} onStart
+ * @property {() => void} onEnd
+ * @property {(event: PointerEvent) => void} onPointerDown
+ * @property {(event: MouseEvent) => void} onClick
+ */
+
 const DEFAULTS = {
   view: "week",
   timeZone: "UTC",
@@ -359,9 +389,25 @@ function targetDate(start, timeZone) {
  *   ): Temporal.PlainDate[][],
  *   startOfWeek(date: Temporal.PlainDate | string, firstDay?: number): Temporal.PlainDate,
  *   toPlainDate(value: Temporal.PlainDate | string): Temporal.PlainDate,
+ *   getViewRange(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): { start: Temporal.PlainDate, end: Temporal.PlainDate },
+ *   getVisibleDates(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): Temporal.PlainDate[],
+ *   stepAnchor(
+ *     date: Temporal.PlainDate | string,
+ *     view: string,
+ *     direction: -1 | 1,
+ *     options?: import("./core/dates.js").DateDerivationOptions,
+ *   ): Temporal.PlainDate,
  * }}
  */
-export const dates = { getMonthWeeks, startOfWeek, toPlainDate };
+export const dates = { getMonthWeeks, startOfWeek, toPlainDate, getViewRange, getVisibleDates, stepAnchor };
 
 export class CalendarViewElement extends HTMLElement {
   static observedAttributes = ["view", "date", "lang", "slot-min", "slot-max"];
@@ -371,17 +417,6 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @type {Array<import("./core/model.js").NormalizedEvent>} */
   #events = [];
-  /**
-   * Ticket of the newest placement write per event id. A commit keeps the
-   * ticket it took and `revert()` only undoes state that still carries it:
-   * comparing ranges alone cannot tell the ABA sequence A → B → C → B apart
-   * from the write the undo owns.
-   *
-   * @type {Map<string, number>}
-   */
-  #placementTickets = new Map();
-  /** Never reset, so tickets dropped with the map above cannot be issued twice. */
-  #placementTicketSource = 0;
   /** @type {Array<import("./core/model.js").NormalizedResource>} */
   #resources = [];
   /** @type {Array<import("./core/model.js").NormalizedResourceGroup>} */
@@ -391,14 +426,7 @@ export class CalendarViewElement extends HTMLElement {
   /**
    * Registered external drop sources (element -> drag helpers + payload/meta).
    *
-   * @type {Map<HTMLElement, {
-   *   payload: unknown,
-   *   meta: ExternalDropMeta,
-   *   onStart: (event: DragEvent) => void,
-   *   onEnd: () => void,
-   *   onPointerDown: (event: PointerEvent) => void,
-   *   onClick: (event: MouseEvent) => void,
-   * }>}
+   * @type {Map<HTMLElement, ExternalDropEntry>}
    */
   #externalDrops = new Map();
   /** The external drag in flight, read by the rendered grid to draw the preview. @type {{ payload: unknown, meta: ExternalDropMeta } | null} */
@@ -431,7 +459,6 @@ export class CalendarViewElement extends HTMLElement {
   #warnedDate = null;
   /** View name already reported as unknown; warns once each. @type {string | null} */
   #warnedView = null;
-  #batchDepth = 0;
   #renderQueued = false;
   #replaceRender = false;
   /** @type {ReturnType<typeof renderMonthGrid>["update"] | null} */
@@ -473,6 +500,7 @@ export class CalendarViewElement extends HTMLElement {
 
   connectedCallback() {
     this.classList.add("calendar-view");
+    for (const [element, entry] of this.#externalDrops) this.#attachExternalDrop(element, entry);
     if (!this.hasAttribute("date")) this.#reflectImplicitDate();
     this.#queueRender();
     // A disconnect that aborted an in-flight load leaves `#refetchOnReconnect`
@@ -496,6 +524,7 @@ export class CalendarViewElement extends HTMLElement {
     this.#cancelExternalPointer?.();
     this.#clearExternalDrag();
     this.#externalDropTarget = null;
+    for (const [element, entry] of this.#externalDrops) this.#detachExternalDrop(element, entry);
     if (this.#sourceRequest) this.#refetchOnReconnect = true;
     this.#cancelSourceRequest();
     // No work survives a disconnect: drop queued post-render callbacks and
@@ -542,8 +571,15 @@ export class CalendarViewElement extends HTMLElement {
     // Validate before merging: a rejected payload leaves the running
     // configuration (and its pending source scope) completely untouched.
     validateConfigOptions(options);
+    const nextConfig = { ...this.#config, ...options };
+    if (
+      nextConfig.source != null &&
+      (nextConfig.eventSource != null || nextConfig.backgroundSource != null)
+    ) {
+      throw new TypeError("configure: source cannot be combined with eventSource or backgroundSource");
+    }
     const previousZone = this.#config.timeZone ?? DEFAULTS.timeZone;
-    this.#config = { ...this.#config, ...options };
+    this.#config = nextConfig;
     if (this.#dateIsImplicit && previousZone !== (this.#config.timeZone ?? DEFAULTS.timeZone)) {
       this.#reflectImplicitDate();
     }
@@ -607,13 +643,9 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").EventInput[] | null | undefined} value */
   set events(value) {
-    // Normalize the whole collection before touching any state: a rejected
-    // payload keeps the current events and their pending undo tickets.
-    const next = normalizeCollection(value ?? [], normalizeEvent, "Event");
-    // A wholesale replacement is a newer authority than any pending undo.
-    this.#placementTickets.clear();
-    this.#events = next;
-    this.#queueRender();
+    // `null`/`undefined` remain the explicit direct-setter clear; the data
+    // publication path itself treats a present null as invalid input.
+    this.#publishData({ events: value ?? [] });
   }
 
   get resources() {
@@ -622,9 +654,7 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").ResourceInput[] | null | undefined} value */
   set resources(value) {
-    this.#resources = normalizeCollection(value ?? [], normalizeResource, "Resource");
-    this.#invalidateSourceScope();
-    this.#queueRender();
+    this.#publishData({ resources: value ?? [] });
   }
 
   get resourceGroups() {
@@ -645,7 +675,50 @@ export class CalendarViewElement extends HTMLElement {
 
   /** @param {import("./core/model.js").BackgroundInput[] | null | undefined} value */
   set backgrounds(value) {
-    this.#backgrounds = normalizeCollection(value ?? [], normalizeBackground, "Background");
+    this.#publishData({ backgrounds: value ?? [] });
+  }
+
+  /**
+   * Atomically replace the collections present in `data`. Every present
+   * collection is normalized before any state is published: an invalid payload
+   * throws and leaves events, backgrounds and resources untouched. Absent
+   * properties are not concerned by the publication.
+   *
+   * @param {CalendarData} data
+   * @returns {this}
+   */
+  setData(data) {
+    this.#publishData(data, { invalidateResources: true });
+    return this;
+  }
+
+  /**
+   * Normalize then publish a partial data snapshot as one write.
+   *
+   * @param {CalendarData} data
+   * @param {{ invalidateResources?: boolean }} [options]
+   * @returns {void}
+   */
+  #publishData(data, { invalidateResources = true } = {}) {
+    if (data == null || typeof data !== "object" || Array.isArray(data)) {
+      throw new TypeError("Calendar data must be an object");
+    }
+    const record = /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (data));
+    const has = (/** @type {string} */ name) => Object.hasOwn(record, name);
+    const nextEvents = has("events") ? normalizeCollection(record.events, normalizeEvent, "Event") : null;
+    const nextBackgrounds = has("backgrounds")
+      ? normalizeCollection(record.backgrounds, normalizeBackground, "Background")
+      : null;
+    const nextResources = has("resources")
+      ? normalizeCollection(record.resources, normalizeResource, "Resource")
+      : null;
+    if (!nextEvents && !nextBackgrounds && !nextResources) return;
+    if (nextEvents) this.#events = nextEvents;
+    if (nextBackgrounds) this.#backgrounds = nextBackgrounds;
+    if (nextResources) {
+      this.#resources = nextResources;
+      if (invalidateResources) this.#invalidateSourceScope();
+    }
     this.#queueRender();
   }
 
@@ -1089,20 +1162,6 @@ export class CalendarViewElement extends HTMLElement {
   }
 
   /**
-   * Claim the newest placement ticket for an event. Every write that can
-   * change where an event sits takes one, so a pending undo can tell that it
-   * has been superseded.
-   *
-   * @param {string | number} id
-   * @returns {number}
-   */
-  #stampPlacement(id) {
-    const ticket = ++this.#placementTicketSource;
-    this.#placementTickets.set(String(id), ticket);
-    return ticket;
-  }
-
-  /**
    * Optimistic mutation path shared by pointer interactions and programmatic
    * commands. Applies `current` immediately, dispatches a cancelable event
    * carrying an idempotent `revert()`, and reverts automatically when the
@@ -1147,27 +1206,32 @@ export class CalendarViewElement extends HTMLElement {
     const restored = { start: before.start, end: before.end, resourceId: before.resourceId ?? null };
     /**
      * @param {{ start: unknown, end: unknown, resourceId: string | null }} state
-     * @returns {void}
+     * @returns {import("./core/model.js").NormalizedEvent | null}
      */
     const apply = (state) => {
-      this.#events = this.#events.map((item) => (item.id === id ? { ...item, ...state } : item));
+      /** @type {import("./core/model.js").NormalizedEvent | null} */
+      let written = null;
+      this.#events = this.#events.map((item) => {
+        if (item.id !== id) return item;
+        written = { ...item, ...state };
+        return written;
+      });
       this.#queueRender();
+      return written;
     };
-    const ticket = this.#stampPlacement(id);
-    apply(optimistic);
+    const committed = apply(optimistic);
     let reverted = false;
     // `revert()` may run long after the dispatch, once an application has
-    // decided asynchronously. By then the event can have been removed,
-    // reordered or moved again, so the undo addresses it by id and only
-    // fires while the write it owns is still the newest one: a stale revert
-    // must never resurrect a deleted event, land on its neighbour, undo
-    // someone else's newer move, or overwrite a newer write that happens to
-    // reproduce the same range (A → B → C → B).
+    // decided asynchronously. Canonical event objects are immutable by
+    // contract: every write creates a fresh object, including a revert. The
+    // undo therefore only fires while the exact object it committed is still
+    // live. Identity covers deletion, replacement, reordering, newer writes
+    // and the ABA sequence A → B → C → B without a separate ticket system.
     const revert = () => {
       if (reverted) return;
       reverted = true;
       const live = this.getEventById(id);
-      if (!live || this.#placementTickets.get(String(id)) !== ticket || !sameRange(live, optimistic)) return;
+      if (!live || live !== committed) return;
       apply(restored);
     };
     // For move/resize the optimistic mutation is already applied, so the
@@ -1270,7 +1334,6 @@ export class CalendarViewElement extends HTMLElement {
     if (this.#events.some((item) => item.id === normalized.id)) {
       throw new TypeError(`Duplicate Event id "${normalized.id}"`);
     }
-    this.#stampPlacement(normalized.id);
     this.#events = [...this.#events, normalized];
     this.#queueRender();
     return normalized;
@@ -1311,8 +1374,6 @@ export class CalendarViewElement extends HTMLElement {
     for (const key of Object.keys(event)) merged[key] = source[key];
     merged.id = id;
     const next = /** @type {import("./core/model.js").NormalizedEvent} */ (merged);
-    // An echo or a partial edit outranks any undo still waiting on a server.
-    this.#stampPlacement(id);
     this.#events = this.#events.map((item, i) => (i === index ? next : item));
     this.#queueRender("events-updated");
     return next;
@@ -1326,10 +1387,40 @@ export class CalendarViewElement extends HTMLElement {
     const key = String(id);
     const next = this.#events.filter((event) => event.id !== key);
     if (next.length === this.#events.length) return false;
-    this.#stampPlacement(key);
     this.#events = next;
     this.#queueRender();
     return true;
+  }
+
+  /**
+   * Attach the calendar-owned listeners for one registered external source.
+   *
+   * @param {HTMLElement} element
+   * @param {ExternalDropEntry} entry
+   * @returns {void}
+   */
+  #attachExternalDrop(element, entry) {
+    element.draggable = true;
+    element.addEventListener("dragstart", entry.onStart);
+    element.addEventListener("dragend", entry.onEnd);
+    element.addEventListener("pointerdown", entry.onPointerDown);
+    element.addEventListener("click", entry.onClick, true);
+  }
+
+  /**
+   * Detach the listeners owned by the calendar session and restore the
+   * application-owned draggable state captured at registration.
+   *
+   * @param {HTMLElement} element
+   * @param {ExternalDropEntry} entry
+   * @returns {void}
+   */
+  #detachExternalDrop(element, entry) {
+    element.removeEventListener("dragstart", entry.onStart);
+    element.removeEventListener("dragend", entry.onEnd);
+    element.removeEventListener("pointerdown", entry.onPointerDown);
+    element.removeEventListener("click", entry.onClick, true);
+    element.draggable = entry.wasDraggable;
   }
 
   /**
@@ -1349,8 +1440,8 @@ export class CalendarViewElement extends HTMLElement {
    */
   addExternalDrop(element, payload, meta = {}) {
     if (this.#externalDrops.has(element)) return this;
-    element.draggable = true;
-    const entry = { payload, meta };
+    const session = { payload, meta };
+    const wasDraggable = element.draggable;
     /** @param {DragEvent} event @returns {void} */
     const onStart = (event) => {
       if (this.#cancelExternalPointer) {
@@ -1358,7 +1449,7 @@ export class CalendarViewElement extends HTMLElement {
         return;
       }
       this.#clearExternalDrag();
-      this.#dragExternal = entry;
+      this.#dragExternal = session;
       // Informative only: `dataTransfer` cannot carry the opaque payload
       // once it leaves the page, the in-memory `#dragExternal` does.
       event.dataTransfer?.setData("text/plain", String(payload ?? ""));
@@ -1368,7 +1459,7 @@ export class CalendarViewElement extends HTMLElement {
       this.#clearExternalDrag();
     };
     /** @param {PointerEvent} event */
-    const onPointerDown = (event) => this.#startExternalPointer(element, entry, event);
+    const onPointerDown = (event) => this.#startExternalPointer(element, session, event);
     /** @param {MouseEvent} event */
     const onClick = (event) => {
       if (!this.#suppressExternalClick || event.detail === 0) return;
@@ -1376,11 +1467,9 @@ export class CalendarViewElement extends HTMLElement {
       event.preventDefault();
       event.stopImmediatePropagation();
     };
-    element.addEventListener("dragstart", onStart);
-    element.addEventListener("dragend", onEnd);
-    element.addEventListener("pointerdown", onPointerDown);
-    element.addEventListener("click", onClick, true);
-    this.#externalDrops.set(element, { ...entry, onStart, onEnd, onPointerDown, onClick });
+    const entry = { ...session, wasDraggable, onStart, onEnd, onPointerDown, onClick };
+    this.#externalDrops.set(element, entry);
+    if (this.isConnected) this.#attachExternalDrop(element, entry);
     return this;
   }
 
@@ -1391,11 +1480,7 @@ export class CalendarViewElement extends HTMLElement {
   removeExternalDrop(element) {
     const entry = this.#externalDrops.get(element);
     if (!entry) return false;
-    element.removeEventListener("dragstart", entry.onStart);
-    element.removeEventListener("dragend", entry.onEnd);
-    element.removeEventListener("pointerdown", entry.onPointerDown);
-    element.removeEventListener("click", entry.onClick, true);
-    element.draggable = false;
+    this.#detachExternalDrop(element, entry);
     this.#externalDrops.delete(element);
     if (this.#externalPointerSource === element) this.#cancelExternalPointer?.();
     if (this.#dragExternal?.payload === entry.payload) {
@@ -1494,21 +1579,6 @@ export class CalendarViewElement extends HTMLElement {
     element.ownerDocument.addEventListener("keydown", key, true);
   }
 
-  /**
-   * @template T
-   * @param {() => T} callback
-   * @returns {T}
-   */
-  batch(callback) {
-    this.#batchDepth += 1;
-    try {
-      return callback();
-    } finally {
-      this.#batchDepth -= 1;
-      if (this.#batchDepth === 0) this.#queueRender();
-    }
-  }
-
   /** @returns {SourceScope} */
   #sourceScope() {
     return {
@@ -1516,6 +1586,7 @@ export class CalendarViewElement extends HTMLElement {
       // Solo views can have selected resources too. An empty list means no filter.
       resourceIds: this.#resources.map((resource) => resource.id),
       timeZone: this.#config.timeZone ?? DEFAULTS.timeZone,
+      source: this.#config.source,
       eventSource: this.#config.eventSource,
       backgroundSource: this.#config.backgroundSource,
     };
@@ -1536,8 +1607,8 @@ export class CalendarViewElement extends HTMLElement {
   }
 
   async refetchEvents() {
-    const { eventSource, backgroundSource } = this.#config;
-    if (!eventSource && !backgroundSource) {
+    const { source, eventSource, backgroundSource } = this.#config;
+    if (!source && !eventSource && !backgroundSource) {
       this.#cancelSourceRequest();
       return;
     }
@@ -1559,46 +1630,46 @@ export class CalendarViewElement extends HTMLElement {
     // A source can ignore its signal. Settle the caller on abort and keep
     // observing the source promises so any later rejection is handled.
     let cancel = () => {};
-    /** @type {Promise<null>} */
+    const canceledToken = Symbol("source request canceled");
+    /** @type {Promise<symbol>} */
     const canceled = new Promise((resolve) => {
-      cancel = () => resolve(null);
+      cancel = () => resolve(canceledToken);
     });
     controller.signal.addEventListener("abort", cancel, { once: true });
-    /** @param {CalendarConfig["eventSource"]} source */
-    const load = async (source) => source?.(context) ?? null;
+    /** @param {CalendarConfig["eventSource"]} sourceFn */
+    const loadLegacy = async (sourceFn) => sourceFn?.(context) ?? null;
 
     try {
-      const result = await Promise.race([canceled, Promise.all([load(eventSource), load(backgroundSource)])]);
+      const result = await Promise.race([
+        canceled,
+        source ? source(context) : Promise.all([loadLegacy(eventSource), loadLegacy(backgroundSource)]),
+      ]);
       if (
-        result === null ||
+        result === canceledToken ||
         this.#sourceRequest !== request ||
         !sameSourceScope(scope, this.#sourceScope())
       ) {
         return;
       }
-      const [events, backgrounds] = result;
-      // Normalize both collections before touching state: a malformed payload
-      // must leave the previous events *and* backgrounds intact, so a rejected
-      // refetch never publishes a half-updated calendar.
-      // No `?? []` here: an active source that resolves to null/undefined
-      // forgot its return value, which is a load error — not an explicit
-      // empty result. (The direct setters keep their `?? []`: assigning
-      // `calendar.events = null` is an intentional clear.)
-      const nextEvents = eventSource ? normalizeCollection(events, normalizeEvent, "Event") : null;
-      const nextBackgrounds = backgroundSource
-        ? normalizeCollection(backgrounds, normalizeBackground, "Background")
-        : null;
-      // Each collection is replaced only by its own source. Reading the
-      // other one before the await and writing it back here would undo the
-      // incremental mutations (`addEvent`, `updateEvent`, `removeEvent`)
-      // an application applied while the request was in flight.
-      if (nextEvents) {
-        // A resolved refetch is newer than any undo still waiting on it.
-        this.#placementTickets.clear();
-        this.#events = nextEvents;
+
+      // Normalize every collection before touching state: a malformed payload
+      // leaves the previous events, backgrounds and resources intact, so a
+      // rejected refetch never publishes a half-updated calendar. Publishing
+      // resources returned by the combined source does not invalidate the very
+      // request that produced them; application-owned selection criteria belong
+      // in the callback closure and trigger an explicit refetch when they change.
+      if (source) {
+        this.#publishData(/** @type {CalendarData} */ (result), { invalidateResources: false });
+      } else {
+        const [events, backgrounds] = /** @type {[unknown, unknown]} */ (result);
+        /** @type {CalendarData} */
+        const data = {};
+        if (eventSource) data.events = /** @type {import("./core/model.js").EventInput[]} */ (events);
+        if (backgroundSource) {
+          data.backgrounds = /** @type {import("./core/model.js").BackgroundInput[]} */ (backgrounds);
+        }
+        this.#publishData(data);
       }
-      if (nextBackgrounds) this.#backgrounds = nextBackgrounds;
-      this.#queueRender();
     } catch (error) {
       if (this.#sourceRequest !== request || !sameSourceScope(scope, this.#sourceScope())) return;
       emitCalendarEvent(this, "calendar:loaderror", { error });
@@ -1629,7 +1700,7 @@ export class CalendarViewElement extends HTMLElement {
   #queueRender(reason = "structure") {
     this.#interactionRevision += 1;
     if (reason !== "events-updated") this.#replaceRender = true;
-    if (this.#batchDepth || this.#renderQueued) return;
+    if (this.#renderQueued) return;
     this.#renderQueued = true;
     requestAnimationFrame(() => {
       this.#renderQueued = false;
@@ -1644,8 +1715,8 @@ export class CalendarViewElement extends HTMLElement {
 
   /**
    * Post-render lifecycle primitive. Runs `callback` once the
-   * pending render has inserted its subtree, after the `calendar:render`
-   * dispatch. Not a scheduler: no retries, promises or priorities. Callbacks
+   * pending render has inserted its subtree, before the public
+   * `calendar:render` notification. Not a scheduler: no retries, promises or priorities. Callbacks
    * queued from inside a drain run on the next render, and the queue is
    * dropped on `disconnectedCallback`.
    *
@@ -1823,6 +1894,7 @@ export class CalendarViewElement extends HTMLElement {
         const month = renderMonthGrid({
           weeks,
           month: this.date.month,
+          view: /** @type {import("./render/dom.js").CalendarView} */ (this.view),
           events: this.#events,
           options,
           now,
@@ -1838,6 +1910,7 @@ export class CalendarViewElement extends HTMLElement {
         scroller.append(
           renderList({
             dates,
+            view: /** @type {import("./render/dom.js").CalendarView} */ (this.view),
             events: this.#events,
             backgrounds: listedBackgrounds(this.#backgrounds, this.#config.listBackgrounds),
             options,
@@ -1852,7 +1925,7 @@ export class CalendarViewElement extends HTMLElement {
           dates,
           resources,
           resourceGroups: this.#resourceGroups,
-          view: this.view,
+          view: /** @type {import("./render/dom.js").CalendarView} */ (this.view),
           events: this.#events,
           backgrounds: this.#backgrounds,
           options,
@@ -1905,16 +1978,9 @@ export class CalendarViewElement extends HTMLElement {
       target?.focus({ preventScroll: true });
     }
 
-    // Dispatched once the whole subtree exists, so applications can decorate
-    // rendered columns without observing mutations. Listeners that mutate
-    // state simply queue the next frame, like any other mutation. `partial`
-    // tells them whether that subtree is the old tree reconciled in place:
-    // surviving nodes make non-idempotent decoration unsafe.
-    emitCalendarEvent(this, "calendar:render", { view: this.view, dates, resources, partial });
-
-    // Post-render work (focus, announcements, future reveal highlight) runs
-    // after app decorators so it sees the final subtree. Snapshot-and-clear:
-    // callbacks queued from inside a drain run on the next render.
+    // Internal post-render work (focus, announcements, reveal visuals) must
+    // finish before the public notification. Snapshot-and-clear: callbacks
+    // queued from inside a drain run on the next render.
     const pending = this.#afterRenderQueue;
     this.#afterRenderQueue = [];
     for (const entry of pending) entry.run();
@@ -1946,5 +2012,13 @@ export class CalendarViewElement extends HTMLElement {
         }, delay);
       }
     }
+
+    // Dispatched once the subtree exists and the render's own post-insertion
+    // work has settled, so applications can integrate with rendered columns
+    // without observing mutations. Listeners that mutate state simply queue
+    // the next frame, like any other mutation. `partial` tells them whether
+    // that subtree is the old tree reconciled in place: surviving nodes make
+    // non-idempotent decoration unsafe.
+    emitCalendarEvent(this, "calendar:render", { view: this.view, dates, resources, partial });
   }
 }

@@ -102,9 +102,9 @@ import { startPointerGesture } from "./pointer-gesture.js";
 /**
  * @param {object} input
  * @param {Temporal.PlainDate[]} input.dates
- * @param {import("../core/model.js").CalendarResource[]} input.resources
- * @param {string} [input.view] view name; resource columns derive only when it is a resource view
- * @param {import("../core/model.js").CalendarResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
+ * @param {import("../core/model.js").NormalizedResource[]} input.resources
+ * @param {import("./dom.js").CalendarView} [input.view] configured view; resource columns derive only when it is a resource view
+ * @param {import("../core/model.js").NormalizedResourceGroup[]} [input.resourceGroups] one-level visual grouping; group order wins over the `resources` array order
  * @param {import("../core/model.js").NormalizedEvent[]} input.events
  * @param {import("../core/model.js").NormalizedBackground[]} input.backgrounds
  * @param {TimeGridOptions} input.options
@@ -182,12 +182,12 @@ export function renderTimeGrid({
       corner.setAttribute("aria-hidden", "true");
       groupRow.append(corner);
       for (const section of declaredSections) {
-        const group = /** @type {{ id: string, title?: string }} */ (section.group);
+        const group = /** @type {import("../core/model.js").NormalizedResourceGroup} */ (section.group);
         const header = document.createElement("div");
         header.className = "cv-group-header";
         header.dataset.groupId = group.id;
         header.style.gridColumn = `span ${Math.max(1, section.resources.length * dates.length)}`;
-        const custom = resourceGroupContent?.({ group, resources: section.resources, element: header });
+        const custom = resourceGroupContent?.({ group, resources: section.resources, view, element: header });
         if (!applyContent(header, custom)) header.textContent = group.title ?? group.id;
         groupRow.append(header);
       }
@@ -205,7 +205,7 @@ export function renderTimeGrid({
       header.className = "cv-resource-header";
       header.dataset.resourceId = resource.id;
       header.style.gridColumn = `span ${Math.max(1, dates.length)}`;
-      const custom = resourceHeaderContent?.({ resource, dates, element: header });
+      const custom = resourceHeaderContent?.({ resource, dates, view, element: header });
       if (!applyContent(header, custom)) header.textContent = resource.title ?? resource.id;
       resourceRow.append(header);
     }
@@ -415,6 +415,7 @@ export function renderTimeGrid({
               minute: Math.floor(minute % 60),
             }),
       minutes: minute,
+      view,
       element: label,
     });
     if (!applyContent(label, content)) label.textContent = formatSlotLabel(minute, locale);
@@ -450,6 +451,7 @@ export function renderTimeGrid({
           gridTemplate,
           host,
           eventContent,
+          view,
           stateOf,
           interaction,
           columnIndexAtX,
@@ -471,6 +473,7 @@ export function renderTimeGrid({
     const content = dayHeaderContent?.({
       date: column.date,
       resource: column.resource,
+      view,
       element: header,
     });
     if (!applyContent(header, content)) header.textContent = formatDayHeader(column.date, locale);
@@ -604,6 +607,8 @@ export function renderTimeGrid({
       date: column.date,
       resource: column.resource,
       temporalState: nodeState,
+      view,
+      surface: "timeGrid",
       element: node,
     });
     if (!applyContent(node, content)) node.textContent = event.title ?? labels.untitledEvent;

@@ -66,10 +66,10 @@ Contract points:
 - An all-day range is half-open and must cover at least one day:
   `2026-09-03` to `2026-09-04` is one day.
 
-## 2. Several feeds in one `eventSource`
+## 2. Several feeds in one source
 
-The core has one `eventSource` and one `backgroundSource`. Compose multiple
-feeds in the source function; do not mirror a source registry.
+The core has one combined `source`. Compose multiple feeds in the callback;
+do not mirror a source registry.
 
 ```js
 const feeds = [
@@ -91,11 +91,11 @@ const feeds = [
 ];
 
 calendar.configure({
-  eventSource: async (query) => {
+  source: async (query) => {
     const batches = await Promise.all(feeds.map((feed) => feed(query)));
     const byId = new Map();
     for (const event of batches.flat()) byId.set(event.id, event);
-    return [...byId.values()];
+    return { events: [...byId.values()] };
   },
 });
 
@@ -112,8 +112,8 @@ Contract points:
 - Decide partial-failure behavior explicitly. `Promise.all` fails the whole
   load and keeps the previous valid state; `Promise.allSettled` can merge the
   successes and report the failures separately.
-- `configure({ eventSource })` does **not** load data. Call
-  `refetchEvents()` (or navigate) to start it.
+- `configure({ source })` does **not** load data. Call `refetchEvents()`
+  (or navigate) to start it.
 
 ## 3. RRULE and iCalendar occurrences
 
@@ -140,10 +140,10 @@ async function expandSeries(series, start, end) {
 }
 
 calendar.configure({
-  eventSource: async ({ start, end, resourceIds, signal }) => {
+  source: async ({ start, end, resourceIds, signal }) => {
     const rows = await fetchSeries({ start, end, resourceIds, signal });
     const expanded = await Promise.all(rows.map((row) => expandSeries(row, start, end)));
-    return expanded.flat();
+    return { events: expanded.flat() };
   },
 });
 ```
@@ -160,36 +160,27 @@ Contract points:
   the occurrence.
 - `end` stays exclusive. An all-day occurrence still needs at least one day.
 
-## 4. One endpoint for events and backgrounds
+## 4. One endpoint for events, backgrounds and resources
 
-Some backends return both collections in one response
-(`{ events, backgrounds }`). Keep the two sources and let them share one
-request. Key it by `signal`: during one `refetchEvents()` both sources receive
-the same `AbortSignal`, and every refetch creates a new one.
+Some backends return a coherent schedule in one response. Return that
+snapshot directly from the combined source; no request-sharing side channel
+is needed.
 
 ```js
-const requests = new WeakMap();
-
-function loadSchedule({ start, end, resourceIds, signal }) {
-  let request = requests.get(signal);
-  if (!request) {
-    request = fetchSchedule({ start, end, resourceIds, signal });
-    requests.set(signal, request);
-  }
-  return request;
-}
-
-async function fetchSchedule({ start, end, resourceIds, signal }) {
-  const query = new URLSearchParams({ start: String(start), end: String(end) });
-  for (const id of resourceIds) query.append("resourceId", id);
-  const response = await fetch(`/api/schedule?${query}`, { signal });
-  if (!response.ok) throw new Error(`schedule: ${response.status}`);
-  return response.json();
-}
-
 calendar.configure({
-  eventSource: async (query) => (await loadSchedule(query)).events.map(mapEvent),
-  backgroundSource: async (query) => (await loadSchedule(query)).backgrounds.map(mapBackground),
+  source: async ({ start, end, signal }) => {
+    // This endpoint owns resource discovery; do not constrain it with the
+    // previously rendered resource ids.
+    const query = new URLSearchParams({ start: String(start), end: String(end) });
+    const response = await fetch(`/api/schedule?${query}`, { signal });
+    if (!response.ok) throw new Error(`schedule: ${response.status}`);
+    const data = await response.json();
+    return {
+      events: data.events.map(mapEvent),
+      backgrounds: data.backgrounds.map(mapBackground),
+      resources: data.resources.map(mapResource),
+    };
+  },
 });
 
 await calendar.refetchEvents();
@@ -197,17 +188,159 @@ await calendar.refetchEvents();
 
 Contract points:
 
-- Key by `signal`, not by the query object or a `start|end` string. The
-  query object is not guaranteed to be shared, and a string key would join a
-  new refetch to an aborted request for the same range.
-- The `WeakMap` needs no cleanup: the entry goes away with its signal.
-- Aborting the shared request is safe because both sources are aborted
-  together.
-- Each collection is still replaced only by its own source. If the shared
-  request fails, both sources reject, the refetch publishes neither
-  collection, and one `calendar:loaderror` is dispatched.
+- One response publishes one atomic snapshot. An invalid collection means no
+  collection is replaced.
+- Omit a property when the endpoint does not own that collection. Static
+  resources can remain direct assignments (`calendar.resources = rooms`)
+  while the source returns only `events` and `backgrounds`.
+- Dynamically returned resources replace the rendered resources without
+  re-entering the source. Application filter criteria belong in the callback
+  closure; call `refetchEvents()` explicitly when they change.
+- Composition stays in the callback when separate endpoints really exist:
+  `Promise.all([loadEvents(query), loadBackgrounds(query)])`, then return
+  `{ events, backgrounds }`.
 
-## 5. Wire an external toolbar
+## 5. Filter resources
+
+Resource filtering is application state, not a third resource source. Capture
+the selected/filter criteria in the combined-source closure and decide whether
+filtering happens on the server or locally.
+
+Server-side filtering:
+
+```js
+const filters = { query: "" };
+
+async function loadSchedule({ start, end, signal }) {
+  // Do not constrain this text filter with `resourceIds`: those ids are
+  // derived from the previous response and would make narrowing permanent.
+  const query = new URLSearchParams({ start: String(start), end: String(end), q: filters.query });
+  const response = await fetch(`/api/schedule?${query}`, { signal });
+  if (!response.ok) throw new Error(`schedule: ${response.status}`);
+  return response.json();
+}
+
+calendar.configure({
+  source: async (scope) => {
+    const data = await loadSchedule(scope);
+    return {
+      events: data.events,
+      backgrounds: data.backgrounds,
+      resources: data.resources,
+    };
+  },
+});
+
+filterInput.addEventListener("input", debounce(() => {
+  filters.query = filterInput.value;
+  void calendar.refetchEvents();
+}));
+```
+
+Local filtering keeps one broad response authoritative and projects it into
+the calendar. A projection is a new array of the same resource input objects,
+not mutation of canonical objects:
+
+```js
+const allResources = await fetchResources();
+
+function publishResources() {
+  calendar.setData({
+    resources: allResources.filter((resource) => matchesFilter(resource, filters.query)),
+  });
+}
+
+publishResources();
+```
+
+Do not use resources returned by the source as a trigger for another implicit
+load: the calendar deliberately does not re-enter the source that produced
+them. Filter changes are explicit application intent and call `refetchEvents()`
+(for server filtering) or `setData()` (for a local projection).
+
+## 6. Navigate from a month day
+
+A month day is a civil day, not a 24-hour timed slot. Treat its selection as
+navigation intent when the application wants a detailed day view:
+
+```js
+calendar.addEventListener("calendar:select", (event) => {
+  if (calendar.view !== "month" || !event.detail.allDay) return;
+
+  // The month cell already means “open this day” here; do not create an
+  // all-day event as a side effect.
+  event.preventDefault();
+  const day = event.detail.start; // Temporal.PlainDate
+  calendar.setView("day");
+  void calendar.gotoDate(day);
+});
+```
+
+Contract points:
+
+- an all-day `detail.start` stays a `Temporal.PlainDate`; do not turn it
+  into midnight in the calendar zone before navigating.
+- Set the view and date through the public API. If both changes should share
+  one load in a future explicit-loading contract, the application can already
+  keep that decision in one place.
+- External navigation links can compute their targets with the public
+  `dates.stepAnchor()`, `dates.getVisibleDates()` and `dates.getViewRange()`
+  helpers rather than duplicating hidden-day and rolling-view rules.
+
+## 7. Compose a move workbench
+
+A move workbench is application-owned state: a queue of events waiting for a
+new placement. The calendar supplies the draggable anchor, preview geometry,
+hit target and final mutation; it does not own the queue.
+
+```js
+const queue = createWorkbench(); // application/demo state machine
+
+for (const node of document.querySelectorAll("[data-workbench-item]")) {
+  calendar.addExternalDrop(node, { eventId: node.dataset.eventId }, { duration: { minutes: 30 } });
+}
+
+calendar.addEventListener("calendar:externaldrop", (event) => {
+  const { payload, time, date, resourceId, allDay } = event.detail;
+  const item = queue.items.find((entry) => entry.eventId === payload.eventId);
+  if (!item) {
+    event.preventDefault();
+    return;
+  }
+
+  const canonical = calendar.getEventById(item.eventId);
+  const targetAllDay = allDay === true;
+  if (!canonical || canonical.allDay !== targetAllDay) {
+    event.preventDefault(); // this example does not convert timed/civil events
+    return;
+  }
+
+  const current = targetAllDay
+    ? { start: date, end: date.add({ days: item.dayCount ?? 1 }), resourceId }
+    : { start: time, end: time.add({ minutes: item.minutes ?? 30 }), resourceId };
+  const moved = calendar.moveEvent(item.eventId, current);
+  if (!moved) {
+    event.preventDefault(); // keep the item in the queue
+    return;
+  }
+
+  queue.complete(item.eventId);
+});
+```
+
+Contract points:
+
+- The payload is opaque to the calendar; only the application knows which
+  queue entry it names.
+- `moveEvent()` is the single write path. The workbench never edits canonical
+  event objects or rendered nodes.
+- A refused move calls `preventDefault()` and leaves the item queued; the
+  queue is the guarantee that nothing disappears.
+- `demo/workbench.js` is a small reusable state machine for the queue itself.
+  Persistence, activation shortcuts and multi-item placement policies remain
+  application workflow.
+
+## 8. Wire an external toolbar
 
 Toolbars are application chrome. The calendar exposes what one needs:
 `prev()`, `next()`, `today()`, `setView()`, `view`, `getVisibleRange()` and
@@ -268,7 +401,7 @@ Contract points:
 - To keep `?date=&view=` in the URL, write it with `history.replaceState()`
   on `calendar:datechange` and `calendar:viewchange`.
 
-## 6. Drive the calendar from a `<date-calendar>`
+## 9. Drive the calendar from a `<date-calendar>`
 
 A mini month (for example `<date-calendar>` from `@lekoala/date-picker`) is a
 composition peer: it owns its grid and keyboard focus, the calendar owns the

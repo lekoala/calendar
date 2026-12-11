@@ -30,7 +30,7 @@ import { eventOverlapsDate } from "./slicing.js";
 /**
  * @typedef {object} TimeGridColumn
  * @property {import("temporal-polyfill").Temporal.PlainDate} date
- * @property {import("./model.js").CalendarResource | null} resource
+ * @property {import("./model.js").NormalizedResource | null} resource
  */
 
 /**
@@ -48,7 +48,7 @@ export function getTimeGridColumns(dates) {
  * then all dates of resource B, and so on. An empty resource list yields
  * an empty column list.
  *
- * @param {Array<import("./model.js").CalendarResource>} resources
+ * @param {Array<import("./model.js").NormalizedResource>} resources
  * @param {Array<import("temporal-polyfill").Temporal.PlainDate>} dates
  * @returns {TimeGridColumn[]}
  */
@@ -70,14 +70,14 @@ export function getResourceColumns(resources, dates) {
  * and an unknown `resource.groupId` only makes that resource trailing. The
  * helper reads nothing else — no nesting, no children, no collapse.
  *
- * @param {Array<import("./model.js").CalendarResource>} resources
- * @param {Array<{ id: string, title?: string }>} [resourceGroups]
- * @returns {Array<{ group: { id: string, title?: string } | null, resources: Array<import("./model.js").CalendarResource> }>}
+ * @param {Array<import("./model.js").NormalizedResource>} resources
+ * @param {Array<import("./model.js").NormalizedResourceGroup>} [resourceGroups]
+ * @returns {Array<{ group: import("./model.js").NormalizedResourceGroup | null, resources: Array<import("./model.js").NormalizedResource> }>}
  */
 export function groupResources(resources, resourceGroups = []) {
   /** @type {Set<string>} */
   const seen = new Set();
-  /** @type {Array<{ group: { id: string, title?: string } | null, resources: Array<import("./model.js").CalendarResource> }>} */
+  /** @type {Array<{ group: import("./model.js").NormalizedResourceGroup | null, resources: Array<import("./model.js").NormalizedResource> }>} */
   const sections = [];
   for (const group of resourceGroups) {
     const id = String(group.id);
