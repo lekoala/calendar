@@ -210,9 +210,10 @@ Server-side filtering:
 ```js
 const filters = { query: "" };
 
-async function loadSchedule({ start, end, resourceIds, signal }) {
+async function loadSchedule({ start, end, signal }) {
+  // Do not constrain this text filter with `resourceIds`: those ids are
+  // derived from the previous response and would make narrowing permanent.
   const query = new URLSearchParams({ start: String(start), end: String(end), q: filters.query });
-  for (const id of resourceIds) query.append("resourceId", id);
   const response = await fetch(`/api/schedule?${query}`, { signal });
   if (!response.ok) throw new Error(`schedule: ${response.status}`);
   return response.json();
@@ -306,7 +307,14 @@ calendar.addEventListener("calendar:externaldrop", (event) => {
     return;
   }
 
-  const current = allDay
+  const canonical = calendar.getEventById(item.eventId);
+  const targetAllDay = allDay === true;
+  if (!canonical || canonical.allDay !== targetAllDay) {
+    event.preventDefault(); // this example does not convert timed/civil events
+    return;
+  }
+
+  const current = targetAllDay
     ? { start: date, end: date.add({ days: item.dayCount ?? 1 }), resourceId }
     : { start: time, end: time.add({ minutes: item.minutes ?? 30 }), resourceId };
   const moved = calendar.moveEvent(item.eventId, current);

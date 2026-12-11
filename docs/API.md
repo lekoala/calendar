@@ -387,7 +387,8 @@ An aborted load settles its public promise as soon as it is canceled.
 A source that ignores cancellation can finish later without publishing its data.
 
 The `dates` export exposes the same civil navigation derivation as the
-element, for external navigators and server-side parity:
+element, for external navigators in a browser runtime. The package entry also
+defines the custom-element class, so it is not a server-side helper module:
 
 ```js
 import { dates } from "@lekoala/calendar";
@@ -401,9 +402,9 @@ These helpers answer respectively which period to load, which days will be
 rendered, and where navigation lands. Hidden days shrink rendered weeks but
 extend rolling views so their effective `dayCount` remains visible; range
 ends are exclusive; month steps by calendar months. Shared JSON conformance
-fixtures live in `test/fixtures/date-navigation.json` so another
-implementation can verify the same cases without importing the JavaScript
-internals. The smaller mini-calendar helpers (`getMonthWeeks`,
+fixtures live in `test/fixtures/date-navigation.json` so a server-side or
+non-JavaScript implementation can verify the same cases without importing
+the browser package entry. The smaller mini-calendar helpers (`getMonthWeeks`,
 `startOfWeek`, `toPlainDate`) remain on the same object.
 
 A malformed `date` attribute (`date="nope"`) does not throw inside the

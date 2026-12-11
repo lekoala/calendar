@@ -117,10 +117,13 @@ Refetch should preserve viewport/date/scroll and application-owned selection sta
 
 It also preserves the collections it does not own. A combined-source result
 replaces only the properties it returns; legacy sources replace only their
-own collection. Mutations applied while a request is in flight are not rolled
-back when it resolves. A dynamically returned `resources` collection does
-not re-enter the source that produced it: selection criteria belong to the
-application, which calls `refetchEvents()` when they change.
+own collection. Mutations survive only in collections omitted from the
+result. A returned collection replaces its current contents even when the
+response was formed before a local `updateEvent()`/`removeEvent()` mutation;
+application reconciliation owns any reapplication or conflict handling. A
+dynamically returned `resources` collection does not re-enter the source
+that produced it: selection criteria belong to the application, which calls
+`refetchEvents()` when they change.
 
 Changing the configured source, the time zone, the effective range or
 the selected resource IDs invalidates and aborts pending work, even if
