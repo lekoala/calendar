@@ -65,9 +65,10 @@
     "test:showcase": "bun run sync && playwright test test/showcase --project chromium",
     "check": "bun run test:syntax && bun run lint && bun run typecheck && bun run test",
     "check:package": "bun scripts/check-package.js",
+    "check:install": "bun scripts/check-install.js",
     "check:generated": "bun scripts/check-generated.js",
     "check:all": "bun run verify && bun run test:browser:all && bun run test:dist && bun run test:package && bun run test:showcase",
-    "verify": "bun run check && bun run check:generated && bun run test:types && bun run check:package",
+    "verify": "bun run check:install && bun run check && bun run check:generated && bun run test:types && bun run check:package",
     "prepack": "bun run sync",
     "prepublishOnly": "bun run verify"
   },

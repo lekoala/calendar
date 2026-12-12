@@ -202,7 +202,8 @@ npm run sync
     regenerate dist JS/CSS, declarations and custom-elements.json
 
 npm run verify
-    run the full consistency/package checks
+    run the full consistency/package checks, starting with check:install
+    (node_modules must match bun.lock, since dist bundles temporal-polyfill)
 
 npm run check:all
 npm run test:browser:all

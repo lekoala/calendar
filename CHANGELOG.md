@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.1 - 2026-12-12
+
+### Fixed
+
+- Fix temporal bundling: the 0.6.0 artifacts were built against a stale
+  `temporal-polyfill` 1.0.5 install instead of the locked 1.0.9.
+- `verify` now starts with `check:install`, which fails when `node_modules`
+  does not match `bun.lock`.
+
 ## 0.6.0 - 2026-12-11
 
 See [docs/MIGRATION-0.6.md](docs/MIGRATION-0.6.md) for the consumer-facing
