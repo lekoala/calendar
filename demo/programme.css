@@ -1,0 +1,996 @@
+/* programme.css - read-only, long-scroll conference timetable. */
+
+:root {
+  --fp-ink: #18191d;
+  --fp-ink-soft: #4f5560;
+  --fp-muted: #6a717c;
+  --fp-line: #e7e4dd;
+  --fp-line-strong: #d9d5cc;
+  --fp-paper: #f7f6f2;
+  --fp-topbar-height: 4rem;
+  --fp-axis-size: 6.5rem;
+  --fp-font: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fp-mono: ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  /* Below this width the five-track board would stop being readable, so the
+     whole page scrolls sideways instead of squeezing the columns. */
+  min-width: 76rem;
+  margin: 0;
+  background: var(--fp-paper);
+  color: var(--fp-ink);
+  font-family: var(--fp-font);
+  font-size: 16px;
+  line-height: 1.4;
+  -webkit-font-smoothing: antialiased;
+}
+
+code {
+  padding: 0.08em 0.34em;
+  border-radius: 0.3rem;
+  background: rgb(24 25 29 / 0.06);
+  font-family: var(--fp-mono);
+  font-size: 0.86em;
+}
+
+.fp-skip {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 200;
+  padding: 0.55rem 0.9rem;
+  border-radius: 999px;
+  background: var(--fp-ink);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.fp-skip:focus {
+  transform: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Top bar: brand, persistent day links, read-only badge               */
+/* ------------------------------------------------------------------ */
+
+.fp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  block-size: var(--fp-topbar-height);
+  border-bottom: 1px solid var(--fp-line);
+  background: #fffefb;
+}
+
+.fp-topbar-inner {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  block-size: 100%;
+  max-inline-size: 112rem;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 2.5vw, 2.5rem);
+}
+
+.fp-brand {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.65rem;
+  color: var(--fp-ink);
+  text-decoration: none;
+}
+
+.fp-mark {
+  inline-size: 2.15rem;
+  block-size: 2.15rem;
+  border-radius: 0.65rem;
+  box-shadow: 0 4px 10px rgb(24 25 29 / 0.16);
+}
+
+.fp-brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.12;
+}
+
+.fp-brand-text strong {
+  font-size: 0.83rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fp-brand-text small {
+  color: var(--fp-muted);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.fp-topnav {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-inline-size: 0;
+}
+
+.fp-topnav-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.35rem;
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  color: var(--fp-ink-soft);
+  font-size: 0.8rem;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.fp-topnav-link:hover {
+  background: #f1efe9;
+  color: var(--fp-ink);
+}
+
+.fp-topnav-link:focus-visible {
+  outline: 2px solid var(--fp-ink);
+  outline-offset: 1px;
+}
+
+.fp-topnav-link[aria-current="location"] {
+  background: var(--fp-ink);
+  color: #fff;
+}
+
+.fp-topnav-weekday {
+  font-weight: 500;
+}
+
+.fp-topnav-date {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-topbar-end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 1rem;
+}
+
+.fp-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.34rem 0.7rem;
+  border: 1px solid var(--fp-line-strong);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--fp-ink-soft);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.fp-readonly-dot {
+  inline-size: 0.42rem;
+  block-size: 0.42rem;
+  border-radius: 50%;
+  background: #3f8f5e;
+  box-shadow: 0 0 0 3px rgb(63 143 94 / 0.16);
+}
+
+.fp-back {
+  padding: 0.4rem 0.1rem;
+  border-bottom: 1px solid transparent;
+  color: var(--fp-ink);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fp-back:hover {
+  border-color: currentColor;
+}
+
+.fp-back:focus-visible {
+  outline: 2px solid var(--fp-ink);
+  outline-offset: 3px;
+  border-radius: 0.2rem;
+}
+
+/* ------------------------------------------------------------------ */
+/* Hero                                                                */
+/* ------------------------------------------------------------------ */
+
+.fp-hero {
+  border-bottom: 1px solid var(--fp-line);
+  background:
+    radial-gradient(1100px 360px at 88% -20%, rgb(242 180 60 / 0.24), transparent 66%),
+    radial-gradient(900px 320px at 4% 10%, rgb(122 147 226 / 0.15), transparent 62%),
+    #f3efe7;
+}
+
+.fp-hero-inner {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(19rem, 0.8fr);
+  align-items: end;
+  gap: clamp(2rem, 6vw, 6rem);
+  max-inline-size: 112rem;
+  margin: 0 auto;
+  padding: clamp(2.75rem, 5vw, 4.75rem) clamp(1rem, 2.5vw, 2.5rem) clamp(2.25rem, 4vw, 3.5rem);
+}
+
+.fp-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 1.35rem;
+  color: var(--fp-ink-soft);
+  font-size: 0.71rem;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+}
+
+.fp-eyebrow span {
+  padding: 0.32rem 0.62rem;
+  border-radius: 999px;
+  background: var(--fp-ink);
+  color: #fff;
+  letter-spacing: 0.08em;
+}
+
+.fp-hero h1 {
+  margin: 0;
+  font-size: clamp(2.9rem, 5.4vw, 5rem);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 0.95;
+}
+
+.fp-hero h1 span {
+  color: #777c85;
+  font-weight: 700;
+}
+
+.fp-lede {
+  max-inline-size: 40rem;
+  margin: 1.55rem 0 0;
+  color: var(--fp-ink-soft);
+  font-size: 1rem;
+  line-height: 1.62;
+}
+
+.fp-hero-aside {
+  padding-inline-start: clamp(1.5rem, 3vw, 2.5rem);
+  border-inline-start: 1px solid rgb(24 25 29 / 0.13);
+}
+
+.fp-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.3rem 1.75rem;
+  margin: 0;
+}
+
+.fp-fact dt {
+  margin: 0 0 0.25rem;
+  color: var(--fp-muted);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.fp-fact dd {
+  margin: 0;
+  color: var(--fp-ink);
+  font-size: clamp(1.55rem, 2.3vw, 2.05rem);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.04em;
+  line-height: 1.05;
+}
+
+.fp-fact:last-child dd {
+  padding-block-start: 0.34rem;
+  font-size: 1.12rem;
+  letter-spacing: -0.02em;
+}
+
+.fp-hero-hint {
+  margin: 1.45rem 0 0;
+  padding-block-start: 0.95rem;
+  border-block-start: 1px solid rgb(24 25 29 / 0.11);
+  color: var(--fp-muted);
+  font-size: 0.78rem;
+  line-height: 1.55;
+}
+
+/* ------------------------------------------------------------------ */
+/* Schedule sections                                                   */
+/* ------------------------------------------------------------------ */
+
+.fp-schedule {
+  padding: 1.9rem 0 4.75rem;
+}
+
+.fp-schedule-inner {
+  max-inline-size: 112rem;
+  margin: 0 auto;
+  padding: 0 clamp(1rem, 2.5vw, 2.5rem);
+}
+
+.fp-day {
+  --fp-day-accent: #3f7d54;
+  --fp-day-halo: rgb(63 125 84 / 0.15);
+  scroll-margin-top: calc(var(--fp-topbar-height) + 1.25rem);
+}
+
+.fp-day[data-day="day-2"] {
+  --fp-day-accent: #506bc7;
+  --fp-day-halo: rgb(80 107 199 / 0.15);
+}
+
+.fp-day[data-day="day-3"] {
+  --fp-day-accent: #a85b2d;
+  --fp-day-halo: rgb(168 91 45 / 0.15);
+}
+
+.fp-day[data-day="day-4"] {
+  --fp-day-accent: #b23a62;
+  --fp-day-halo: rgb(178 58 98 / 0.15);
+}
+
+.fp-day + .fp-day {
+  margin-block-start: 3.6rem;
+}
+
+.fp-day-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-block-end: 1rem;
+  padding-inline: 0.15rem;
+}
+
+.fp-day-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  margin: 0 0 0.4rem;
+  color: var(--fp-muted);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.fp-day-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--fp-ink);
+}
+
+.fp-day-label::before {
+  content: "";
+  inline-size: 0.5rem;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  background: var(--fp-day-accent);
+  box-shadow: 0 0 0 4px var(--fp-day-halo);
+}
+
+.fp-day-theme {
+  font-weight: 600;
+}
+
+.fp-day-theme::before {
+  content: "/";
+  margin-inline-end: 0.55rem;
+  color: #b7b1a5;
+}
+
+.fp-day-head h2 {
+  margin: 0;
+  font-size: clamp(1.55rem, 2.5vw, 2.05rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+}
+
+.fp-day-count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.36rem;
+  margin: 0 0 0.15rem;
+  color: var(--fp-muted);
+  font-size: 0.77rem;
+  white-space: nowrap;
+}
+
+.fp-day-count-value {
+  color: var(--fp-ink);
+  font-size: 1rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------ */
+/* Board and calendar overrides                                        */
+/* ------------------------------------------------------------------ */
+
+.fp-board {
+  border: 1px solid var(--fp-line-strong);
+  border-radius: 15px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(24 25 29 / 0.04), 0 22px 44px -38px rgb(24 25 29 / 0.35);
+}
+
+.fp-calendar.calendar-view {
+  --calendar-axis-size: var(--fp-axis-size);
+  --calendar-column-min: 11.25rem;
+  --calendar-bg: #fbfbfa;
+  --calendar-surface: #fff;
+  --calendar-line: #ecebe6;
+  --calendar-text: var(--fp-ink);
+  --calendar-muted: var(--fp-muted);
+  --calendar-accent: #18191d;
+  --calendar-event-bg: transparent;
+  --calendar-event-border: transparent;
+  font-size: 0.875rem;
+}
+
+/* The page owns the long scroll; the calendar must not become its own
+   scrollport or sticky track rows and the page axis stop working. */
+.fp-calendar .cv-scroller {
+  max-block-size: none;
+  overflow: visible;
+  overscroll-behavior: auto;
+}
+
+/* The resource row is the pinned track bar. Its sticky containing block is
+   the day's calendar, so it hands over naturally to the next day. */
+.fp-calendar .cv-resource-row {
+  top: var(--fp-topbar-height);
+  z-index: 40;
+  border-block-end: 1px solid #dfddd6;
+  background: #fff;
+  box-shadow: 0 12px 20px -20px rgb(24 25 29 / 0.5);
+}
+
+.fp-calendar .cv-resource-corner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-start-start-radius: 13px;
+  background: #fbfbfa;
+  color: var(--fp-muted);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  line-height: 1.35;
+  text-align: center;
+  text-transform: uppercase;
+  white-space: pre;
+}
+
+.fp-calendar .cv-resource-corner::after {
+  content: "CET\A UTC+1";
+}
+
+.fp-calendar .cv-resource-header {
+  min-block-size: 3rem;
+  padding: 0 1rem;
+  border-inline-start: 1px solid var(--fp-line);
+  background: #fff;
+  color: var(--fp-ink);
+  font-weight: 700;
+}
+
+.fp-calendar .cv-resource-header:last-child {
+  border-start-end-radius: 13px;
+}
+
+.fp-track-head {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.fp-track-dot {
+  flex: none;
+  inline-size: 0.55rem;
+  block-size: 0.55rem;
+  border-radius: 50%;
+}
+
+.fp-track-dot-systems {
+  background: #3f8f5e;
+}
+
+.fp-track-dot-networks {
+  background: #506bc7;
+}
+
+.fp-track-dot-data {
+  background: #d18a00;
+}
+
+.fp-track-dot-interfaces {
+  background: #d24b64;
+}
+
+.fp-track-dot-practice {
+  background: #8d54ae;
+}
+
+.fp-track-name {
+  overflow: hidden;
+  font-size: 0.82rem;
+  letter-spacing: -0.005em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-track-count {
+  margin-inline-start: auto;
+  min-inline-size: 1.6rem;
+  padding: 0.12rem 0.42rem;
+  border-radius: 999px;
+  background: #f2f1ec;
+  color: var(--fp-muted);
+  font-size: 0.67rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+/* The resource row already names the track; the default per-column day
+   header would repeat it five times. */
+.fp-calendar .cv-day-header {
+  display: none;
+}
+
+.fp-calendar .cv-axis-label:last-child {
+  /* The closing boundary sits on the board's bottom edge; lift it inside. */
+  transform: translateY(-100%);
+}
+
+.fp-calendar .cv-axis {
+  z-index: 4;
+  border-end-start-radius: 13px;
+  background: #fbfbfa;
+}
+
+.fp-calendar .cv-axis-label {
+  inset-inline-end: 1.05rem;
+  color: #5f6672;
+  font-size: 0.73rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+
+.fp-calendar .cv-axis-label[data-hour="false"] {
+  color: #6c737e;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.fp-calendar .cv-day {
+  border-inline-start: 1px solid var(--fp-line);
+  background: #fff;
+}
+
+.fp-calendar .cv-day:last-of-type {
+  border-end-end-radius: 13px;
+}
+
+.fp-calendar .cv-day-body {
+  /* A quieter line every half hour, between the renderer's own hour lines.
+     The pitch is published by programme.js from FP_PX_PER_MINUTE. */
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--fp-half-slot, 88.5px) - 1px),
+    rgb(24 25 29 / 0.035) calc(var(--fp-half-slot, 88.5px) - 1px),
+    rgb(24 25 29 / 0.035) var(--fp-half-slot, 88.5px)
+  );
+}
+
+.fp-calendar .cv-hour-line {
+  border-color: #e9e7e1;
+}
+
+/* ------------------------------------------------------------------ */
+/* Session cards: solid time band + compact text block                 */
+/* ------------------------------------------------------------------ */
+
+.fp-tone-fern {
+  --fp-band: #3f7f56;
+  --fp-band-fg: #fff;
+  --fp-accent: #2e6a45;
+}
+
+.fp-tone-amber {
+  --fp-band: #f2b43c;
+  --fp-band-fg: #3a2a04;
+  --fp-accent: #8f5d00;
+}
+
+.fp-tone-coral {
+  --fp-band: #d24b64;
+  --fp-band-fg: #fff;
+  --fp-accent: #b2304a;
+}
+
+.fp-tone-violet {
+  --fp-band: #9354b0;
+  --fp-band-fg: #fff;
+  --fp-accent: #74388f;
+}
+
+.fp-tone-indigo {
+  --fp-band: #506bc7;
+  --fp-band-fg: #fff;
+  --fp-accent: #4058a7;
+}
+
+.fp-tone-teal {
+  --fp-band: #0f8380;
+  --fp-band-fg: #fff;
+  --fp-accent: #08706d;
+}
+
+.fp-tone-rose {
+  --fp-band: #c93c68;
+  --fp-band-fg: #fff;
+  --fp-accent: #a22249;
+}
+
+.fp-tone-slate {
+  --fp-band: #627187;
+  --fp-band-fg: #fff;
+  --fp-accent: #445166;
+}
+
+.fp-tone-clay {
+  --fp-band: #a85b2d;
+  --fp-band-fg: #fff;
+  --fp-accent: #8c4721;
+}
+
+.fp-calendar .cv-event.fp-event {
+  padding: 4px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--fp-ink);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.fp-calendar .cv-event.fp-event:focus-visible {
+  outline: 2px solid var(--fp-ink);
+  outline-offset: 0;
+  border-radius: 11px;
+}
+
+.fp-card {
+  display: flex;
+  inline-size: 100%;
+  block-size: 100%;
+  min-inline-size: 0;
+  overflow: hidden;
+  border: 1px solid rgb(24 25 29 / 0.09);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(24 25 29 / 0.05);
+}
+
+.fp-calendar .cv-event.fp-event:hover .fp-card {
+  border-color: rgb(24 25 29 / 0.18);
+  box-shadow: 0 9px 20px -12px rgb(24 25 29 / 0.38), 0 1px 2px rgb(24 25 29 / 0.07);
+}
+
+.fp-time {
+  display: flex;
+  flex: 0 0 4.25rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.12rem;
+  padding: 0.62rem 0.45rem 0.5rem 0.62rem;
+  background: var(--fp-band);
+  color: var(--fp-band-fg);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.fp-time-start {
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+}
+
+.fp-time-duration {
+  font-size: 0.68rem;
+  font-weight: 600;
+}
+
+.fp-body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-inline-size: 0;
+  padding: 5px 9px 5px 10px;
+  overflow: hidden;
+}
+
+.fp-title {
+  display: -webkit-box;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--fp-ink);
+  font-size: 0.83rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.22;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.fp-speakers {
+  flex: none;
+  overflow: hidden;
+  color: #6c727c;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fp-track {
+  flex: none;
+  margin-block-start: auto;
+  padding-block-start: 2px;
+  overflow: hidden;
+  color: var(--fp-accent);
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .fp-card {
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Session dialog                                                      */
+/* ------------------------------------------------------------------ */
+
+.fp-dialog {
+  inline-size: min(31rem, calc(100vw - 2rem));
+  max-inline-size: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--fp-ink);
+  box-shadow: 0 34px 80px -26px rgb(15 18 25 / 0.55), 0 0 0 1px rgb(24 25 29 / 0.08);
+}
+
+.fp-dialog::backdrop {
+  background: rgb(18 20 26 / 0.48);
+}
+
+.fp-dialog[open] {
+  animation: fp-dialog-in 0.18s ease-out;
+}
+
+@keyframes fp-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.fp-dialog-band {
+  position: relative;
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  padding: 1.2rem 4rem 1.25rem 1.5rem;
+  background: var(--fp-band);
+  color: var(--fp-band-fg);
+}
+
+.fp-dialog-time {
+  font-size: 2rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+
+.fp-dialog-duration {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.fp-dialog-close {
+  position: absolute;
+  top: 0.9rem;
+  right: 1rem;
+  display: grid;
+  place-items: center;
+  inline-size: 2rem;
+  block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.24);
+  color: inherit;
+  font: inherit;
+  font-size: 1.35rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fp-dialog-close:hover {
+  background: rgb(255 255 255 / 0.4);
+}
+
+.fp-dialog-close:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+.fp-tone-amber .fp-dialog-close {
+  background: rgb(58 42 4 / 0.11);
+}
+
+.fp-tone-amber .fp-dialog-close:hover {
+  background: rgb(58 42 4 / 0.2);
+}
+
+.fp-dialog-body {
+  padding: 1.5rem 1.5rem 1.35rem;
+}
+
+.fp-dialog-track {
+  margin: 0 0 0.45rem;
+  color: var(--fp-accent);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.fp-dialog-body h2 {
+  margin: 0 0 0.65rem;
+  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+}
+
+.fp-dialog-speakers {
+  margin: 0 0 1.15rem;
+  color: var(--fp-ink-soft);
+  font-size: 0.92rem;
+  font-weight: 500;
+}
+
+.fp-dialog-when {
+  margin: 0;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--fp-line);
+  color: var(--fp-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.fp-dialog-hint {
+  margin: 0.85rem 0 0;
+  color: var(--fp-muted);
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+/* ------------------------------------------------------------------ */
+/* Footer                                                              */
+/* ------------------------------------------------------------------ */
+
+.fp-footer {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 2rem;
+  max-inline-size: 112rem;
+  margin: 0 auto;
+  padding: 2rem clamp(1rem, 2.5vw, 2.5rem) 3.5rem;
+  border-block-start: 1px solid var(--fp-line);
+  color: var(--fp-muted);
+  font-size: 0.78rem;
+  line-height: 1.6;
+}
+
+.fp-footer p {
+  max-inline-size: 46rem;
+  margin: 0;
+}
+
+.fp-footer strong {
+  color: var(--fp-ink-soft);
+}
+
+.fp-footer a {
+  color: var(--fp-ink);
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.fp-footer a:hover {
+  text-decoration: underline;
+}
+
+.fp-noscript {
+  padding: 1.5rem;
+  border: 1px solid var(--fp-line-strong);
+  border-radius: 14px;
+  background: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .fp-dialog[open] {
+    animation: none;
+  }
+
+  .fp-topnav-link {
+    transition: none;
+  }
+}

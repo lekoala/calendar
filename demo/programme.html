@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Common Ground 2026 — programme board</title>
+  <meta name="description" content="A read-only, long-scroll conference timetable built with @lekoala/calendar: five coloured tracks per day, sticky track headers and a wide time band on every session.">
+  <link rel="stylesheet" href="../dist/calendar.css">
+  <link rel="stylesheet" href="./programme.css">
+  <script src="../dist/calendar.js"></script>
+</head>
+<body>
+  <a class="fp-skip" href="#schedule">Skip to the programme</a>
+
+  <header class="fp-topbar">
+    <div class="fp-topbar-inner">
+      <a class="fp-brand" href="#top" aria-label="Common Ground 2026, back to top">
+        <svg class="fp-mark" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#18191d"/>
+          <rect x="8" y="8" width="8" height="8" rx="2.5" fill="#6aa57d"/>
+          <rect x="20" y="8" width="8" height="8" rx="2.5" fill="#7a93e2"/>
+          <rect x="8" y="20" width="8" height="8" rx="2.5" fill="#f2b43c"/>
+          <rect x="20" y="20" width="8" height="8" rx="2.5" fill="#e06077"/>
+        </svg>
+        <span class="fp-brand-text">
+          <strong>Common Ground</strong>
+          <small>Programme 2026</small>
+        </span>
+      </a>
+
+      <nav class="fp-topnav" id="day-nav" aria-label="Jump to a day"></nav>
+
+      <div class="fp-topbar-end">
+        <span class="fp-readonly"><span class="fp-readonly-dot" aria-hidden="true"></span>Read-only timetable</span>
+        <a class="fp-back" href="./index.html">All demos</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="fp-hero" aria-labelledby="page-title">
+      <div class="fp-hero-inner">
+        <div class="fp-hero-copy">
+          <p class="fp-eyebrow"><span>Assembly 2026</span>Harbor Hall, Antwerp · 27–30 December</p>
+          <h1 id="page-title">The programme,<br><span>at a glance.</span></h1>
+          <p class="fp-lede">
+            Four days, five tracks and one long scroll. Each day is its own read-only
+            <code>resourceDay</code> grid: the track bar stays pinned while sessions pass beneath it,
+            and every card keeps its start time in a wide colour band.
+          </p>
+        </div>
+
+        <aside class="fp-hero-aside" aria-label="Programme facts">
+          <dl class="fp-facts">
+            <div class="fp-fact">
+              <dt>Days</dt>
+              <dd>04</dd>
+            </div>
+            <div class="fp-fact">
+              <dt>Tracks</dt>
+              <dd>05</dd>
+            </div>
+            <div class="fp-fact">
+              <dt>Sessions</dt>
+              <dd id="fact-sessions">—</dd>
+            </div>
+            <div class="fp-fact">
+              <dt>Time zone</dt>
+              <dd>CET · UTC+1</dd>
+            </div>
+          </dl>
+          <p class="fp-hero-hint">
+            Pick any session to open its details. Nothing on this page can be moved, resized or selected.
+          </p>
+        </aside>
+      </div>
+    </section>
+
+    <section class="fp-schedule" id="schedule" aria-label="Conference programme">
+      <div class="fp-schedule-inner" id="programme-days">
+        <noscript>
+          <p class="fp-noscript">This demo builds the programme with JavaScript. Enable it to view the timetable.</p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <footer class="fp-footer">
+    <p>
+      <strong>Common Ground 2026</strong> is a fictitious programme used to demonstrate a read-only,
+      long-scroll timetable. Tracks are resources, days are stacked <code>resourceDay</code> grids,
+      and the page owns the scroll.
+    </p>
+    <a href="./index.html">← Back to all demos</a>
+  </footer>
+
+  <dialog class="fp-dialog" id="session-dialog" aria-labelledby="session-title">
+    <div class="fp-dialog-band">
+      <span class="fp-dialog-time" id="session-time"></span>
+      <span class="fp-dialog-duration" id="session-duration"></span>
+      <button type="button" class="fp-dialog-close" data-close-dialog aria-label="Close session details">
+        <span aria-hidden="true">×</span>
+      </button>
+    </div>
+    <div class="fp-dialog-body">
+      <p class="fp-dialog-track" id="session-track"></p>
+      <h2 id="session-title">Session details</h2>
+      <p class="fp-dialog-speakers" id="session-speakers"></p>
+      <p class="fp-dialog-when" id="session-when"></p>
+      <p class="fp-dialog-hint">Read-only programme entry · Press Esc or close this panel.</p>
+    </div>
+  </dialog>
+
+  <script src="./programme.js"></script>
+</body>
+</html>
