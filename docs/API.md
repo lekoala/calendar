@@ -191,11 +191,14 @@ calendar.configure({
   dayCount: 4,
   slotLabelInterval: 60,
   allDaySlot: true,
+  scroll: "internal", // or "page"
   listBackgrounds: false,
   source,
   eventContent,
   dayHeaderContent,
   resourceHeaderContent,
+  resourceGroupContent,
+  cornerContent,
   slotLabelContent,
   moreLinkContent,
   backgroundContent,
@@ -260,11 +263,13 @@ calendar.configure({
 
 `allDaySlot` controls the all-day lane in time grids. It defaults to `true`, and the lane renders only when an all-day event or background is visible in the current range (an empty lane takes no space). `false` hides all-day events/backgrounds from time grids deliberately; month and list remain date-driven and keep showing them.
 
+`scroll` chooses which element owns scrolling. `"internal"` (the default) keeps the calendar's own scroller, capped at `70vh` with both axes scrolling. `"page"` gives the calendar an overflow-visible scroller (`.cv-scroller.cv-scroller-page`): the nearest scrolling ancestor — usually the document viewport, or a body that is itself the scroll container — owns vertical and horizontal scrolling, so a long read-only schedule can flow as one page. A wrapper that should not own vertical scrolling must not declare `overflow-x: auto` alone: CSS then computes `overflow-y: auto` too, and that wrapper becomes the scroll owner. `scrollToTime()`, timed reveal and pointer autoscroll follow the owner. Set `--calendar-sticky-top` to the height of any sticky application bar above the calendar (leave it at `0px` in internal mode; see [VIEWS](VIEWS.md#geometry-seams)). Switching `scroll` re-renders with the matching scroller.
+
 Everything here is set through `configure()` rather than through attributes. Content hooks cannot be attributes at all, and keeping the options that drive date derivation in one place avoids an attribute-versus-property precedence rule. Serializable options may still gain attributes later. Time-grid bounds are the exception: `slot-min` and `slot-max` are attributes only, and `configure({ slotMin })` does not translate them.
 
 Configuration and collection setters validate at entry, synchronously:
 
-- `configure()` throws a `TypeError` before merging anything when a numeric option is not a finite positive number (`pxPerMinute`, `slotLabelInterval`), a duration does not resolve to a positive whole number of minutes without a relative-to anchor (`snapDuration`, `defaultTimedEventDuration` — calendar-unit durations such as `{ months: 1 }` and fractional minutes such as 90 seconds are rejected, because every consumer adds integer `{ minutes }` fields), `dayCount` is not a safe positive integer, `firstDay`/`hiddenDays` are not ISO weekdays, `timeZone` is not a valid IANA name, `locale` is not a valid BCP 47 tag (a blank string stays valid and means no locale), `editable`/`allDaySlot` are not booleans, `listBackgrounds` is neither boolean nor predicate, or a hook/source/policy option is not a function. The JavaScript surface does not coerce: `dayCount: "7"` or `pxPerMinute: true` are rejected, never reinterpreted (HTML attributes remain the string-parsing surface). A rejected call leaves the running configuration untouched.
+- `configure()` throws a `TypeError` before merging anything when a numeric option is not a finite positive number (`pxPerMinute`, `slotLabelInterval`), a duration does not resolve to a positive whole number of minutes without a relative-to anchor (`snapDuration`, `defaultTimedEventDuration` — calendar-unit durations such as `{ months: 1 }` and fractional minutes such as 90 seconds are rejected, because every consumer adds integer `{ minutes }` fields), `dayCount` is not a safe positive integer, `firstDay`/`hiddenDays` are not ISO weekdays, `timeZone` is not a valid IANA name, `locale` is not a valid BCP 47 tag (a blank string stays valid and means no locale), `editable`/`allDaySlot` are not booleans, `scroll` is neither `"internal"` nor `"page"`, `listBackgrounds` is neither boolean nor predicate, or a hook/source/policy option is not a function. The JavaScript surface does not coerce: `dayCount: "7"` or `pxPerMinute: true` are rejected, never reinterpreted (HTML attributes remain the string-parsing surface). A rejected call leaves the running configuration untouched.
 - The `events`, `resources` and `backgrounds` setters normalize the whole collection before replacing state, and reject duplicate ids after normalization (`42` and `"42"` are the same id); `resourceGroups` keeps its long-standing first-wins rule for duplicate group ids, since grouping is ordering and labels only. `addEvent()` likewise refuses an id that is already present. A malformed item — a string `classNames` or one with non-string entries, non-plain-object `extendedProps` (a `Map`, `Set` or class instance would lose its content in a spread), an empty id — throws instead of being silently reinterpreted.
 - `source` must resolve to an object; every collection it contains must be a valid array. A missing return value, `null` or a non-array collection is a load error, not an empty result. `calendar:loaderror` fires and no collection publishes, so a valid events payload never lands alongside an invalid backgrounds payload. (Assigning `calendar.events = null` directly remains the explicit way to clear a collection.)
 - Assigning `calendar.date` validates synchronously and throws for an unparseable value, instead of surfacing an unhandled rejection from `gotoDate()`.
@@ -428,8 +433,11 @@ that would end at or before its start resets both bounds to the defaults.
 `scrollToTime()` is charitable before the first render: a call made while
 the grid does not exist yet (typical page-init order) is recorded and
 applied once the first render has produced the scroller, last write
-winning. The return value is always the requested pixel offset, applied or
-not.
+winning; the flush applies it to the scroll owner active at that moment.
+The return value is always the requested pixel offset, applied or not. In
+`scroll: "page"` mode the nearest ancestor scroller, a body that scrolls
+itself, or the window is moved instead of `.cv-scroller`, and the resolved
+sticky top offset is subtracted so the time lands below the pinned headers.
 
 ## Reveal
 
@@ -961,7 +969,7 @@ eventContent({ event, date, resource, temporalState, view, surface, element }) {
 }
 ```
 
-Hooks: `eventContent`, `dayHeaderContent`, `resourceHeaderContent`, `resourceGroupContent`, `slotLabelContent`, `moreLinkContent`, `backgroundContent`. Every hook receives `view`, the configured calendar view. `eventContent` also receives `surface`, the concrete place where the event segment is rendered:
+Hooks: `eventContent`, `dayHeaderContent`, `resourceHeaderContent`, `resourceGroupContent`, `cornerContent`, `slotLabelContent`, `moreLinkContent`, `backgroundContent`. Every hook receives `view`, the configured calendar view. `eventContent` also receives `surface`, the concrete place where the event segment is rendered:
 
 | `view` | possible event `surface` |
 | --- | --- |
@@ -983,6 +991,8 @@ hooks that also depend on application state.
 Every rendered event node carries `data-temporal-state="past|current|future"`, derived from its canonical range against the render's `now` (`end <= now` is past, `start <= now < end` is current). `eventContent` receives the same value as `info.temporalState`. The fact ages live without refetch: the render arms a single one-shot timer to the next visible start/end boundary, which triggers the next render. The core never derives `editable`/`movable`/`resizable` from it; policy stays application-side. Style the fact from the application with plain attribute selectors (`[data-temporal-state="past"]`); the core ships no temporal styling.
 
 `slotLabelContent({ time, minutes, element })` renders one time axis label; `time` is a `Temporal.PlainTime` inside the day and `minutes` its offset from midnight. At the exclusive end of day (`minutes >= 1440`, a `24:00` slot-max) `time` is `null`: the closing boundary has no representable clock time, and it is never reported as `00:00` (the start of the same grid) or constrained to `23:00`. `minutes` stays authoritative there; the fallback label renders the legacy `24:00` edge. `moreLinkContent({ date, events, hidden, element })` renders the month `+n more` button, where `events` is the day's full list and `hidden` the count that did not fit.
+
+`cornerContent({ corner, resources, dates, view, element })` fills the top-left corner cells of resource views. It runs once with `corner: "group"` when a real group row is rendered and once with `corner: "resource"` for the resource row; `resources` and `dates` are in rendered column order. Returning `null` leaves the corner empty and decorative (`aria-hidden="true"`); returning text or a node removes that marker so the label is exposed to assistive technology. Solo, month and list views have no corner cells and never call it.
 
 `listBackgrounds` is `false` by default. `true` lists every background as an inert list row; a predicate `(background) => boolean` lists only the ranges it returns `true` for, without touching the shared `backgrounds` collection the grids paint (opening hours can stay paint while blocked ranges become rows).
 

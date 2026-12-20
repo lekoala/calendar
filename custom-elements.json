@@ -120,7 +120,7 @@
             {
               "kind": "method",
               "name": "scrollToTime",
-              "description": "Scrolls the time-grid body so `value` sits at the top of the viewport."
+              "description": "Scrolls the time-grid body so `value` sits at the top of the calendar's scrollport: the inner scroller by default, or the nearest ancestor scroller/viewport when `scroll: \"page\"` is configured."
             },
             {
               "kind": "method",
@@ -275,6 +275,9 @@
             },
             {
               "name": "--calendar-resource-row-size"
+            },
+            {
+              "name": "--calendar-sticky-top"
             },
             {
               "name": "--calendar-surface"

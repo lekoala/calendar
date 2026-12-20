@@ -114,6 +114,93 @@ test("resourceGroupContent runs once per group with member list", async ({ page 
   ]);
 });
 
+test("cornerContent fills group and resource corners with hook context and drops aria-hidden", async ({
+  page,
+}) => {
+  await openDemo(page, "resources");
+  const calls = await page.evaluate(() => {
+    const hooks = /** @type {any} */ (window);
+    hooks.__corners = [];
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    calendar.configure({
+      cornerContent: (/** @type {any} */ info) => {
+        hooks.__corners.push({
+          corner: info.corner,
+          view: info.view,
+          resources: info.resources.map((/** @type {any} */ resource) => resource.id),
+          dates: info.dates.map(String),
+          isCorner: info.element.classList.contains(
+            info.corner === "group" ? "cv-group-corner" : "cv-resource-corner",
+          ),
+        });
+        if (info.corner === "group") {
+          const node = document.createElement("strong");
+          node.textContent = "Local time";
+          return node;
+        }
+        return "CET";
+      },
+    });
+    return new Promise((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(hooks.__corners))),
+    );
+  });
+  expect(calls.map((/** @type {any} */ call) => call.corner)).toEqual(["group", "resource"]);
+  for (const call of calls) {
+    expect(call.view).toBe("resourceThreeDays");
+    expect(call.resources).toEqual(["room-a", "room-b"]);
+    expect(call.dates).toEqual(["2026-09-03", "2026-09-04", "2026-09-05"]);
+    expect(call.isCorner).toBe(true);
+  }
+  await expect(page.locator(".cv-group-corner strong")).toHaveText("Local time");
+  await expect(page.locator(".cv-resource-corner")).toHaveText("CET");
+  const ariaHidden = await page.evaluate(() => [
+    document.querySelector(".cv-group-corner")?.getAttribute("aria-hidden") ?? null,
+    document.querySelector(".cv-resource-corner")?.getAttribute("aria-hidden") ?? null,
+  ]);
+  expect(ariaHidden).toEqual([null, null]);
+});
+
+test("cornerContent null keeps corners empty and hidden; solo views never call it", async ({ page }) => {
+  await openDemo(page, "resources");
+  const result = await page.evaluate(async () => {
+    const hooks = /** @type {any} */ (window);
+    hooks.__cornerCalls = [];
+    const calendar = /** @type {any} */ (document.querySelector("calendar-view"));
+    const flush = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    calendar.configure({
+      cornerContent: (/** @type {any} */ info) => {
+        hooks.__cornerCalls.push(info.corner);
+        return null;
+      },
+    });
+    await flush();
+    const groupCorner = document.querySelector(".cv-group-corner");
+    const resourceCorner = document.querySelector(".cv-resource-corner");
+    const fallback = {
+      calls: [...hooks.__cornerCalls],
+      groupHidden: groupCorner?.getAttribute("aria-hidden") ?? null,
+      resourceHidden: resourceCorner?.getAttribute("aria-hidden") ?? null,
+      groupText: groupCorner?.textContent ?? null,
+      resourceText: resourceCorner?.textContent ?? null,
+    };
+    calendar.setView("threeDays");
+    await flush();
+    return {
+      fallback,
+      callsAfterSolo: [...hooks.__cornerCalls],
+      soloCorners: document.querySelectorAll(".cv-group-corner, .cv-resource-corner").length,
+    };
+  });
+  expect(result.fallback.calls).toEqual(["group", "resource"]);
+  expect(result.fallback.groupHidden).toBe("true");
+  expect(result.fallback.resourceHidden).toBe("true");
+  expect(result.fallback.groupText).toBe("");
+  expect(result.fallback.resourceText).toBe("");
+  expect(result.callsAfterSolo).toEqual(["group", "resource"]);
+  expect(result.soloCorners).toBe(0);
+});
+
 test("first duplicate group id wins and members render exactly once", async ({ page }) => {
   await openDemo(page, "resources");
   await setState(

@@ -1,5 +1,26 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- `configure({ scroll: "page" })` (type `CalendarScrollMode`) removes the
+  calendar's inner scrollport so the nearest ancestor scroller, a scrolling
+  body or the viewport owns vertical and horizontal scrolling.
+  `scrollToTime()`, timed reveal and pointer autoscroll follow that owner.
+  Time-grid navigation subtracts the resolved `--calendar-sticky-top` so the
+  target lands below pinned headers; full renders keep the page scroll
+  position while the replacement scroller is built. The default `"internal"`
+  mode is unchanged.
+- `--calendar-sticky-top` (default `0px`) offsets every sticky time-grid,
+  month and list header row, so page-scrolled calendars can pin their headers
+  below an application topbar.
+- `cornerContent({ corner, resources, dates, view, element })` fills the
+  top-left group/resource corner cells of resource views; returning content
+  removes their decorative `aria-hidden` marker, while returning nothing keeps
+  them empty and hidden. The `CornerContentInfo` type is exported from the
+  package root.
+
 ## 0.6.1 - 2026-12-12
 
 ### Fixed

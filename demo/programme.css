@@ -451,6 +451,7 @@ code {
 .fp-calendar.calendar-view {
   --calendar-axis-size: var(--fp-axis-size);
   --calendar-column-min: 11.25rem;
+  --calendar-sticky-top: var(--fp-topbar-height);
   --calendar-bg: #fbfbfa;
   --calendar-surface: #fff;
   --calendar-line: #ecebe6;
@@ -462,18 +463,10 @@ code {
   font-size: 0.875rem;
 }
 
-/* The page owns the long scroll; the calendar must not become its own
-   scrollport or sticky track rows and the page axis stop working. */
-.fp-calendar .cv-scroller {
-  max-block-size: none;
-  overflow: visible;
-  overscroll-behavior: auto;
-}
-
-/* The resource row is the pinned track bar. Its sticky containing block is
-   the day's calendar, so it hands over naturally to the next day. */
+/* The page owns the long scroll; the resource row is the pinned track bar.
+   Its sticky containing block is the day's calendar, so it hands over
+   naturally to the next day. */
 .fp-calendar .cv-resource-row {
-  top: var(--fp-topbar-height);
   z-index: 40;
   border-block-end: 1px solid #dfddd6;
   background: #fff;
@@ -493,11 +486,12 @@ code {
   line-height: 1.35;
   text-align: center;
   text-transform: uppercase;
-  white-space: pre;
 }
 
-.fp-calendar .cv-resource-corner::after {
-  content: "CET\A UTC+1";
+.fp-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
 }
 
 .fp-calendar .cv-resource-header {
@@ -575,11 +569,6 @@ code {
   display: none;
 }
 
-.fp-calendar .cv-axis-label:last-child {
-  /* The closing boundary sits on the board's bottom edge; lift it inside. */
-  transform: translateY(-100%);
-}
-
 .fp-calendar .cv-axis {
   z-index: 4;
   border-end-start-radius: 13px;
@@ -599,6 +588,11 @@ code {
   color: #6c737e;
   font-size: 0.68rem;
   font-weight: 500;
+}
+
+.fp-calendar .cv-axis-label:last-child {
+  /* The closing boundary sits on the board's bottom edge; lift it inside. */
+  transform: translateY(-100%);
 }
 
 .fp-calendar .cv-day {

@@ -16,10 +16,11 @@ export type TimeGridHost = import("./time-grid.js").TimeGridHost;
  * @param {number} input.defaultDuration
  * @param {number} input.snapStep
  * @param {string} input.timeZone
+ * @param {boolean} [input.pageScroll] the page/ancestor owns scrolling, so autoscroll must move it instead of the grid scroller
  * @param {Pick<TimeGridHost, "getExternalDrag" | "getInteractionRevision" | "checkInteraction" | "getRangeContext">} input.host
  * @returns {import("./time-grid.js").ExternalDropTarget}
  */
-export declare function bindExternalPlacement({ root, lane, bodies, columnIndexAtX, gridHit, startMinutes, endMinutes, pxPerMinute, defaultDuration, snapStep, timeZone, host, }: {
+export declare function bindExternalPlacement({ root, lane, bodies, columnIndexAtX, gridHit, startMinutes, endMinutes, pxPerMinute, defaultDuration, snapStep, timeZone, pageScroll, host, }: {
     root: HTMLDivElement;
     lane: HTMLDivElement;
     bodies: Array<{
@@ -34,6 +35,7 @@ export declare function bindExternalPlacement({ root, lane, bodies, columnIndexA
     defaultDuration: number;
     snapStep: number;
     timeZone: string;
+    pageScroll?: boolean;
     host: Pick<TimeGridHost, "getExternalDrag" | "getInteractionRevision" | "checkInteraction" | "getRangeContext">;
 }): import("./time-grid.js").ExternalDropTarget;
 //# sourceMappingURL=external-placement.d.ts.map

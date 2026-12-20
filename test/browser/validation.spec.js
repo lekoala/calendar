@@ -188,6 +188,9 @@ test("configure rejects coerced values and fractional-minute durations", async (
     attempt("editable:string", () => calendar.configure({ editable: "yes" }));
     attempt("allDaySlot:number", () => calendar.configure({ allDaySlot: 1 }));
     attempt("listBackgrounds:string", () => calendar.configure({ listBackgrounds: "all" }));
+    attempt("scroll:window", () => calendar.configure({ scroll: "window" }));
+    attempt("scroll:boolean", () => calendar.configure({ scroll: true }));
+    attempt("cornerContent:string", () => calendar.configure({ cornerContent: "not-a-function" }));
     // Durations must be whole minutes: every consumer adds `{ minutes }`
     // fields, which Temporal requires to be integers.
     attempt("snapDuration:1.5min", () => calendar.configure({ snapDuration: { minutes: 1.5 } }));
@@ -201,6 +204,8 @@ test("configure rejects coerced values and fractional-minute durations", async (
     attempt("locale:fr-BE", () => calendar.configure({ locale: "fr-BE" }));
     attempt("snapDuration:15min", () => calendar.configure({ snapDuration: { minutes: 15 } }));
     attempt("dayCount:7", () => calendar.configure({ dayCount: 7 }));
+    attempt("scroll:page", () => calendar.configure({ scroll: "page" }));
+    attempt("scroll:null", () => calendar.configure({ scroll: null }));
     return errors;
   });
   expect(outcome).toEqual([
@@ -211,6 +216,9 @@ test("configure rejects coerced values and fractional-minute durations", async (
     "editable:string:TypeError",
     "allDaySlot:number:TypeError",
     "listBackgrounds:string:TypeError",
+    "scroll:window:TypeError",
+    "scroll:boolean:TypeError",
+    "cornerContent:string:TypeError",
     "snapDuration:1.5min:TypeError",
     "snapDuration:90s:TypeError",
     "defaultDuration:0:TypeError",
@@ -220,6 +228,8 @@ test("configure rejects coerced values and fractional-minute durations", async (
     "locale:fr-BE:accepted",
     "snapDuration:15min:accepted",
     "dayCount:7:accepted",
+    "scroll:page:accepted",
+    "scroll:null:accepted",
   ]);
 });
 

@@ -109,6 +109,10 @@ export type TimeGridOptions = {
      * show the all-day lane when it has content (default true)
      */
     allDaySlot?: boolean;
+    /**
+     * scroll owner: "internal" (default) or the page/ancestor in "page" mode
+     */
+    scroll?: "internal" | "page";
 };
 export type ActiveSelection = {
     anchor: number;
@@ -174,6 +178,7 @@ export type ActiveSelection = {
  * @property {Temporal.Duration | { minutes: number }} [defaultTimedEventDuration]
  * @property {number} [slotLabelInterval] minutes between axis labels (default 60)
  * @property {boolean} [allDaySlot] show the all-day lane when it has content (default true)
+ * @property {"internal" | "page"} [scroll] scroll owner: "internal" (default) or the page/ancestor in "page" mode
  */
 /**
  * @typedef {object} ActiveSelection
@@ -197,10 +202,11 @@ export type ActiveSelection = {
  * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
  * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
  * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
+ * @param {import("./dom.js").CornerContent} [input.cornerContent]
  * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
  * @returns {import("./dom.js").CalendarRenderer}
  */
-export declare function renderTimeGrid({ dates, resources, view, resourceGroups, events, backgrounds, options, now, host, eventContent, dayHeaderContent, resourceHeaderContent, resourceGroupContent, slotLabelContent, }: {
+export declare function renderTimeGrid({ dates, resources, view, resourceGroups, events, backgrounds, options, now, host, eventContent, dayHeaderContent, resourceHeaderContent, resourceGroupContent, cornerContent, slotLabelContent, }: {
     dates: Temporal.PlainDate[];
     resources: import("../core/model.js").NormalizedResource[];
     view?: import("./dom.js").CalendarView;
@@ -214,6 +220,7 @@ export declare function renderTimeGrid({ dates, resources, view, resourceGroups,
     dayHeaderContent?: import("./dom.js").DayHeaderContent;
     resourceHeaderContent?: import("./dom.js").ResourceHeaderContent;
     resourceGroupContent?: import("./dom.js").ResourceGroupContent;
+    cornerContent?: import("./dom.js").CornerContent;
     slotLabelContent?: import("./dom.js").SlotLabelContent;
 }): import("./dom.js").CalendarRenderer;
 //# sourceMappingURL=time-grid.d.ts.map

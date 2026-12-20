@@ -345,6 +345,12 @@ function fpRenderTrackHeader(resource, counts) {
   return wrap;
 }
 
+function fpRenderCorner() {
+  const wrap = fpSpan("", "fp-corner");
+  wrap.append(fpSpan("CET", "fp-corner-zone"), fpSpan("UTC+1", "fp-corner-offset"));
+  return wrap;
+}
+
 /** @param {string} dayId */
 function fpSetActiveDay(dayId) {
   for (const link of document.querySelectorAll("[data-day-link]")) {
@@ -426,6 +432,7 @@ function fpInit() {
       timeZone: FP_TIME_ZONE,
       locale: "en",
       editable: false,
+      scroll: "page",
       allDaySlot: false,
       slotLabelInterval: 30,
       pxPerMinute: FP_PX_PER_MINUTE,
@@ -434,6 +441,7 @@ function fpInit() {
       },
       eventContent: fpRenderSession,
       resourceHeaderContent: ({ resource }) => fpRenderTrackHeader(resource, counts),
+      cornerContent: ({ corner }) => (corner === "resource" ? fpRenderCorner() : null),
       slotLabelContent: ({ minutes, element }) => {
         element.dataset.hour = String(minutes % 60 === 0);
         return fpFormatSlot(minutes);

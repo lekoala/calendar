@@ -20,6 +20,7 @@ export type SourceScope = Pick<SourceQuery, "start" | "end" | "resourceIds"> & {
     timeZone: string;
     source: CalendarConfig["source"];
 };
+export type CalendarScrollMode = "internal" | "page";
 export type CalendarConfig = {
     timeZone?: string;
     /**
@@ -63,6 +64,10 @@ export type CalendarConfig = {
     slotLabelInterval?: number;
     editable?: boolean;
     /**
+     * scroll owner: "internal" (default) keeps the calendar scroller; "page" lets the nearest page/ancestor scrollport own scrolling
+     */
+    scroll?: CalendarScrollMode;
+    /**
      * show the all-day lane in time grids when it has content (default true)
      */
     allDaySlot?: boolean;
@@ -78,6 +83,10 @@ export type CalendarConfig = {
     dayHeaderContent?: import("./render/dom.js").DayHeaderContent;
     resourceHeaderContent?: import("./render/dom.js").ResourceHeaderContent;
     resourceGroupContent?: import("./render/dom.js").ResourceGroupContent;
+    /**
+     * content of the resource-view corner cells (group/resource header rows)
+     */
+    cornerContent?: import("./render/dom.js").CornerContent;
     slotLabelContent?: import("./render/dom.js").SlotLabelContent;
     moreLinkContent?: import("./render/dom.js").MoreLinkContent;
     /**
@@ -266,11 +275,15 @@ export declare class CalendarViewElement extends HTMLElement {
      */
     today(): Promise<void>;
     /**
-     * Scrolls the time-grid body so `value` sits at the top of the viewport.
-     * Charitable before the first render: a call during page init — before any
-     * rAF-rendered scroller exists — records the target and applies it on the
-     * post-render seam (last write wins). The return is always the requested
-     * offset in pixels, whether or not it has been applied yet.
+     * Scrolls the time-grid body so `value` sits at the top of the calendar's
+     * scrollport: the inner scroller by default, or the nearest ancestor
+     * scroller/viewport when `scroll: "page"` is configured. Page mode also
+     * subtracts the resolved sticky top offset so the time lands below the
+     * pinned header stack. Charitable before
+     * the first render: a call during page init — before any rAF-rendered
+     * scroller exists — records the target and applies it on the post-render
+     * seam (last write wins). The return is always the requested offset in
+     * pixels, whether or not it has been applied yet.
      *
      * @param {Temporal.PlainTime | string} value
      * @returns {number}

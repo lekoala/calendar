@@ -3,7 +3,9 @@ import type { Temporal } from "temporal-polyfill";
 import type {
   CalendarConfig,
   CalendarData,
+  CalendarScrollMode,
   CalendarView,
+  CornerContentInfo,
   EventContentInfo,
   EventSurface,
   InteractionPolicyInput,
@@ -50,7 +52,21 @@ element.configure({
     info.group.title = "Not a supported mutation";
     return null;
   },
+  cornerContent: (info: CornerContentInfo) => {
+    const corner: "group" | "resource" = info.corner;
+    const resourceIds: string[] = info.resources.map((resource) => resource.id);
+    void corner;
+    void resourceIds;
+    void info.dates;
+    return info.corner === "resource" ? "CET" : null;
+  },
+  scroll: "page",
 });
+
+const scrollMode: CalendarScrollMode = "page";
+element.configure({ scroll: scrollMode });
+// @ts-expect-error scroll mode is a closed union
+element.configure({ scroll: "window" });
 
 const source = async ({ start, end, resourceIds, signal }: SourceQuery): Promise<CalendarData> => {
   void start;

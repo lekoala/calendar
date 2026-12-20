@@ -12,6 +12,10 @@
   /* Width of the time axis strip the column tracks repeat after, shared
      with the renderer's own grid template. */
   --calendar-axis-size: 3.5rem;
+  /* Offset from the top of whichever scrollport owns the calendar: 0 in the
+     default internal scroller, the application topbar height when the page
+     scrolls and the calendar header sits below a sticky bar. */
+  --calendar-sticky-top: 0px;
   /* Minimum header heights. Sticky offsets follow the rendered rows. */
   --calendar-resource-row-size: 3rem;
   --calendar-group-row-size: var(--calendar-resource-row-size);
@@ -45,6 +49,15 @@
   max-height: 70vh;
   overflow: auto;
   overscroll-behavior: contain;
+}
+
+/* Page-owned scrolling for long, document-flow schedules: no inner
+   scrollport, so sticky headers follow the nearest ancestor scroller or the
+   viewport. Horizontal overflow is owned by that same scrollport. */
+.cv-scroller.cv-scroller-page {
+  max-height: none;
+  overflow: visible;
+  overscroll-behavior: auto;
 }
 
 .cv-grid {
@@ -132,7 +145,7 @@
 
 .cv-day-header {
   position: sticky;
-  top: 0;
+  top: var(--calendar-sticky-top);
   z-index: 4;
   min-height: 3rem;
   padding: 0.75rem;
@@ -146,7 +159,7 @@
   align-items: stretch;
   min-width: max-content;
   position: sticky;
-  top: 0;
+  top: var(--calendar-sticky-top);
   z-index: 5;
   background: var(--calendar-surface);
   border-bottom: 1px solid var(--calendar-line);
@@ -181,7 +194,7 @@
   align-items: stretch;
   min-width: max-content;
   position: sticky;
-  top: 0;
+  top: var(--calendar-sticky-top);
   z-index: 6;
   background: var(--calendar-surface);
   border-bottom: 1px solid var(--calendar-line);
@@ -317,7 +330,7 @@
 
 /* Grouped resource headers stick above the day headers. */
 .cv-resource-row ~ .cv-grid .cv-day-header {
-  top: var(--cv-resource-row-height, var(--calendar-resource-row-size));
+  top: calc(var(--calendar-sticky-top) + var(--cv-resource-row-height, var(--calendar-resource-row-size)));
 }
 
 /* A real group row above the resource row pushes both sticky offsets down
@@ -325,11 +338,12 @@
    `.cv-group-row`, so `resourceGroups` configured without matching
    resources reserves no space. */
 .cv-group-row + .cv-resource-row {
-  top: var(--cv-group-row-height, var(--calendar-group-row-size));
+  top: calc(var(--calendar-sticky-top) + var(--cv-group-row-height, var(--calendar-group-row-size)));
 }
 
 .calendar-view .cv-group-row ~ .cv-grid .cv-day-header {
   top: calc(
+    var(--calendar-sticky-top) +
     var(--cv-group-row-height, var(--calendar-group-row-size)) +
     var(--cv-resource-row-height, var(--calendar-resource-row-size))
   );
@@ -356,7 +370,7 @@
 
 .cv-month-weekdays {
   position: sticky;
-  top: 0;
+  top: var(--calendar-sticky-top);
   z-index: 4;
   background: var(--calendar-surface);
   border-bottom: 1px solid var(--calendar-line);
@@ -438,7 +452,7 @@
 
 .cv-list-day-header {
   position: sticky;
-  top: 0;
+  top: var(--calendar-sticky-top);
   z-index: 4;
   padding: 0.6rem 0.75rem;
   background: var(--calendar-surface);

@@ -95,6 +95,26 @@
  */
 
 /**
+ * Corner cell at the top-left of a resource view's sticky header stack.
+ * `corner: "group"` names the optional group row, `corner: "resource"` the
+ * resource row. Solo, month and list views render no corner cells and never
+ * call the hook. Returning content removes the decorative `aria-hidden`
+ * marker; returning nothing keeps the corner empty and hidden from assistive
+ * technology.
+ *
+ * @typedef {object} CornerContentInfo
+ * @property {"group" | "resource"} corner sticky header row owning this corner
+ * @property {Array<import("../core/model.js").NormalizedResource>} resources rendered resources, in column order
+ * @property {import("temporal-polyfill").Temporal.PlainDate[]} dates rendered dates, in column order
+ * @property {CalendarView} view configured calendar view
+ * @property {HTMLElement} element
+ */
+
+/**
+ * @typedef {(info: CornerContentInfo) => ContentResult} CornerContent
+ */
+
+/**
  * Axis label at one minute boundary. `time` is a `import("temporal-polyfill").Temporal.PlainTime`
  * inside the day and `null` only at the exclusive end of day
  * (`minutes >= 1440`): the closing boundary has no representable clock

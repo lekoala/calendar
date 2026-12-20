@@ -35,6 +35,7 @@ import { dates } from "./dates.js";
 import { emitCalendarEvent } from "./render/dom.js";
 import { renderList } from "./render/list.js";
 import { renderMonthGrid } from "./render/month-grid.js";
+import { findScrollOwner, stickyTop } from "./render/scrollport.js";
 import { observeStickyHeaders } from "./render/sticky-headers.js";
 import { renderTimeGrid } from "./render/time-grid.js";
 
@@ -134,6 +135,36 @@ function requireDuration(name, value) {
 }
 
 /**
+ * Apply a time-grid pixel offset to the scrollport that owns the calendar:
+ * the calendar scroller itself in internal mode, or the nearest ancestor
+ * scroller/window in page mode.
+ *
+ * @param {HTMLElement} scroller
+ * @param {number} top
+ * @param {CalendarScrollMode} mode
+ * @returns {void}
+ */
+function applyTimeScroll(scroller, top, mode) {
+  if (mode !== "page") {
+    scroller.scrollTop = top;
+    return;
+  }
+  // The time offset is measured inside the grid, which already starts below
+  // the header rows in normal flow. Subtract only the sticky top offset so
+  // the target time lands below the pinned header stack instead of S pixels
+  // underneath a sticky application bar.
+  const offset = Math.max(0, top - stickyTop(scroller));
+  const owner = findScrollOwner(scroller);
+  const rect = scroller.getBoundingClientRect();
+  if (owner instanceof Window) {
+    window.scrollTo(window.scrollX, window.scrollY + rect.top + offset);
+    return;
+  }
+  const ownerRect = owner.getBoundingClientRect();
+  owner.scrollTop += rect.top - (ownerRect.top + owner.clientTop) + offset;
+}
+
+/**
  * Validate the fields of a `configure()` payload that have a numeric,
  * duration, zone or callable contract. `null`/`undefined` clear a field
  * back to its default, so they are always accepted.
@@ -188,6 +219,9 @@ function validateConfigOptions(options) {
   if (present("editable") && typeof options.editable !== "boolean") {
     throw new TypeError("configure: editable must be a boolean");
   }
+  if (present("scroll") && options.scroll !== "internal" && options.scroll !== "page") {
+    throw new TypeError('configure: scroll must be "internal" or "page"');
+  }
   if (present("allDaySlot") && typeof options.allDaySlot !== "boolean") {
     throw new TypeError("configure: allDaySlot must be a boolean");
   }
@@ -235,6 +269,7 @@ function validateConfigOptions(options) {
     "dayHeaderContent",
     "resourceHeaderContent",
     "resourceGroupContent",
+    "cornerContent",
     "slotLabelContent",
     "moreLinkContent",
     "backgroundContent",
@@ -247,6 +282,15 @@ function validateConfigOptions(options) {
     }
   }
 }
+
+/**
+ * Who owns the calendar's scrollport: `"internal"` (default) keeps the
+ * calendar's own vertical/horizontal scroller; `"page"` removes it so the
+ * nearest ancestor scroller or the viewport owns scrolling, as in a long
+ * document-flow schedule.
+ *
+ * @typedef {"internal" | "page"} CalendarScrollMode
+ */
 
 /**
  * @typedef {object} CalendarConfig
@@ -263,6 +307,7 @@ function validateConfigOptions(options) {
  * @property {number} [dayCount] visible days for rolling views (`day`, `threeDays`, `resourceDay`, `resourceThreeDays`, `list`); ignored by `week` and `month`
  * @property {number} [slotLabelInterval] minutes between time axis labels (default 60)
  * @property {boolean} [editable]
+ * @property {CalendarScrollMode} [scroll] scroll owner: "internal" (default) keeps the calendar scroller; "page" lets the nearest page/ancestor scrollport own scrolling
  * @property {boolean} [allDaySlot] show the all-day lane in time grids when it has content (default true)
  * @property {boolean | ((background: import("./core/model.js").NormalizedBackground) => boolean)} [listBackgrounds] render backgrounds as inert rows in the list view: `true` for all, a predicate to choose (default false)
  * @property {(query: SourceQuery) => Promise<CalendarData>} [source] range-scoped data source
@@ -270,6 +315,7 @@ function validateConfigOptions(options) {
  * @property {import("./render/dom.js").DayHeaderContent} [dayHeaderContent]
  * @property {import("./render/dom.js").ResourceHeaderContent} [resourceHeaderContent]
  * @property {import("./render/dom.js").ResourceGroupContent} [resourceGroupContent]
+ * @property {import("./render/dom.js").CornerContent} [cornerContent] content of the resource-view corner cells (group/resource header rows)
  * @property {import("./render/dom.js").SlotLabelContent} [slotLabelContent]
  * @property {import("./render/dom.js").MoreLinkContent} [moreLinkContent]
  * @property {import("./render/dom.js").BackgroundContent} [backgroundContent] content of a list background row (`listBackgrounds`)
@@ -349,6 +395,7 @@ const DEFAULTS = {
   slotMax: "18:00",
   slotLabelInterval: 60,
   pxPerMinute: 1.8,
+  scroll: /** @type {CalendarScrollMode} */ ("internal"),
   snapDuration: Temporal.Duration.from({ minutes: 15 }),
   defaultTimedEventDuration: Temporal.Duration.from({ minutes: 30 }),
 };
@@ -736,11 +783,15 @@ export class CalendarViewElement extends HTMLElement {
   }
 
   /**
-   * Scrolls the time-grid body so `value` sits at the top of the viewport.
-   * Charitable before the first render: a call during page init — before any
-   * rAF-rendered scroller exists — records the target and applies it on the
-   * post-render seam (last write wins). The return is always the requested
-   * offset in pixels, whether or not it has been applied yet.
+   * Scrolls the time-grid body so `value` sits at the top of the calendar's
+   * scrollport: the inner scroller by default, or the nearest ancestor
+   * scroller/viewport when `scroll: "page"` is configured. Page mode also
+   * subtracts the resolved sticky top offset so the time lands below the
+   * pinned header stack. Charitable before
+   * the first render: a call during page init — before any rAF-rendered
+   * scroller exists — records the target and applies it on the post-render
+   * seam (last write wins). The return is always the requested offset in
+   * pixels, whether or not it has been applied yet.
    *
    * @param {Temporal.PlainTime | string} value
    * @returns {number}
@@ -758,7 +809,7 @@ export class CalendarViewElement extends HTMLElement {
             this.#pendingScrollTop = null;
             if (target === null || !this.isConnected) return;
             const pending = this.querySelector(".cv-scroller");
-            if (pending) pending.scrollTop = target;
+            if (pending instanceof HTMLElement) applyTimeScroll(pending, target, this.#options().scroll);
           },
           () => {
             this.#pendingScrollTop = null;
@@ -768,7 +819,7 @@ export class CalendarViewElement extends HTMLElement {
       this.#pendingScrollTop = top;
       return top;
     }
-    scroller.scrollTop = top;
+    applyTimeScroll(/** @type {HTMLElement} */ (scroller), top, options.scroll);
     return top;
   }
 
@@ -1746,6 +1797,7 @@ export class CalendarViewElement extends HTMLElement {
       locale: this.#resolveLocale(),
       labels: resolveLabels(this.#config.labels),
       editable: this.#config.editable,
+      scroll: this.#config.scroll ?? DEFAULTS.scroll,
       slotMin: bounds.slotMin,
       slotMax: bounds.slotMax,
       slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
@@ -1806,11 +1858,12 @@ export class CalendarViewElement extends HTMLElement {
       status.className = "cv-status";
       status.setAttribute("role", "status");
 
-      this.replaceChildren();
-      this.dataset.view = this.view;
-
+      // Build the replacement before removing the old tree. In page-scroll
+      // mode the document height must not collapse mid-render: a hook that
+      // reads layout would otherwise force a clamp of the window scroll
+      // position before the new scroller is attached.
       const scroller = document.createElement("div");
-      scroller.className = "cv-scroller";
+      scroller.className = options.scroll === "page" ? "cv-scroller cv-scroller-page" : "cv-scroller";
       scroller.setAttribute("role", "region");
       scroller.setAttribute("aria-label", options.labels.calendarRegion);
       if (renderer === "month") {
@@ -1879,17 +1932,17 @@ export class CalendarViewElement extends HTMLElement {
           dayHeaderContent: this.#config.dayHeaderContent,
           resourceHeaderContent: this.#config.resourceHeaderContent,
           resourceGroupContent: this.#config.resourceGroupContent,
+          cornerContent: this.#config.cornerContent,
           slotLabelContent: this.#config.slotLabelContent,
         });
         scroller.append(grid.fragment);
         this.#activeRenderer = { kind: "timeGrid", instance: grid };
       }
-      this.append(scroller);
+      this.dataset.view = this.view;
+      this.replaceChildren(scroller, status);
       this.#stopHeaderObservation = observeStickyHeaders(scroller);
       scroller.scrollTop = scrollTop;
       scroller.scrollLeft = scrollLeft;
-
-      this.append(status);
     }
 
     if (focusKey && focusRoot.activeElement !== active) {

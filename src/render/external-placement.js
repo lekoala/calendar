@@ -21,6 +21,7 @@ import { elementAtPoint } from "./dom.js";
  * @param {number} input.defaultDuration
  * @param {number} input.snapStep
  * @param {string} input.timeZone
+ * @param {boolean} [input.pageScroll] the page/ancestor owns scrolling, so autoscroll must move it instead of the grid scroller
  * @param {Pick<TimeGridHost, "getExternalDrag" | "getInteractionRevision" | "checkInteraction" | "getRangeContext">} input.host
  * @returns {import("./time-grid.js").ExternalDropTarget}
  */
@@ -36,6 +37,7 @@ export function bindExternalPlacement({
   defaultDuration,
   snapStep,
   timeZone,
+  pageScroll = false,
   host,
 }) {
   // --- External placement (drag from an application source) ----------------
@@ -419,7 +421,9 @@ export function bindExternalPlacement({
         return;
       }
       const scroller = root.closest(".cv-scroller");
-      if (!externalAutoscroll && scroller) externalAutoscroll = createAutoscroller(scroller);
+      if (!externalAutoscroll && scroller) {
+        externalAutoscroll = createAutoscroller(scroller, { page: pageScroll });
+      }
       externalAutoscroll?.update(x, y);
       paintExternalGhost(resolveExternal(x, y));
     },

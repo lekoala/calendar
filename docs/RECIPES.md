@@ -459,6 +459,59 @@ Contract points:
 - `calendar:render` with the anchor guard covers every way the anchor moves,
   including `gotoDate()` from code and `prev()`/`next()`.
 
+## 10. Long-scroll, read-only programme board
+
+For a festival or conference page where days stack in the document, give each
+day its own read-only `resourceDay` calendar and let the page own the scroll.
+
+```html
+<header class="app-bar">…</header>
+<section class="day">
+  <h2>Sunday, 27 December</h2>
+  <calendar-view view="resourceDay" date="2026-12-27" slot-min="10:00" slot-max="24:00"></calendar-view>
+</section>
+```
+
+```css
+.day calendar-view {
+  --calendar-sticky-top: 4rem; /* height of the sticky .app-bar */
+}
+```
+
+```js
+calendar.configure({
+  timeZone: "Europe/Brussels",
+  editable: false,
+  scroll: "page",
+  slotLabelInterval: 30,
+  pxPerMinute: 2.6,
+  cornerContent: ({ corner }) => (corner === "resource" ? "CET · UTC+1" : null),
+});
+calendar.resources = tracks.map((track) => ({
+  id: track.id,
+  title: track.title,
+  selectable: false,
+  droppable: false,
+}));
+calendar.events = sessions;
+```
+
+Contract points:
+
+- `editable: false` plus `selectable: false` / `droppable: false` resources
+  removes selection, drag and resize without disabling `calendar:eventclick`
+  or keyboard focus on cards.
+- `scroll: "page"` removes the inner scrollport; the nearest ancestor scroller
+  (usually the viewport) owns vertical and horizontal scrolling, and
+  `scrollToTime()`, reveal and pointer autoscroll follow it. Sticky headers
+  pin below the application bar at `--calendar-sticky-top` (keep the default
+  `0px` when nothing overlays the top).
+- `cornerContent` fills the top-left timezone cell instead of a CSS
+  pseudo-element on a renderer-owned node.
+- Each stacked calendar keeps its own range, source and reveal target. If the
+  page needs one request for all days, fetch once in the application and feed
+  each day's snapshot. `demo/programme.html` is the reference implementation.
+
 ## Further reading
 
 - [API](API.md)

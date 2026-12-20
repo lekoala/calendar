@@ -70,6 +70,7 @@ Mon | Tue | Wed | Mon | Tue | Wed    | Mon | Tue | Wed
 ```
 
 - `resourceGroupContent({ group, resources, element })` runs once per non-empty group; `resourceHeaderContent({ resource, dates, element })` once per resource; `dayHeaderContent({ date, resource, element })` once per column.
+- `cornerContent({ corner, resources, dates, view, element })` fills the matching top-left corner (`"group"` or `"resource"`); solo views have no corner cells and skip it.
 - Groups order the columns: `resourceGroups` array order wins, `resources` order holds inside a group. Resources with a missing/unknown `groupId` trail ungrouped with no group header, and a group without members renders no row.
 - Solo views render the day row only.
 
@@ -78,12 +79,17 @@ Mon | Tue | Wed | Mon | Tue | Wed    | Mon | Tue | Wed
 The axis strip and the sticky header rows are authored CSS custom properties, not hard-coded geometry:
 
 - `--calendar-axis-size` (default `3.5rem`) — the time-axis track the column list repeats after; the renderer names the same variable in its grid template, and the sticky axis/corner cells take their width from it;
+- `--calendar-sticky-top` (default `0px`) — added to every sticky time-grid, month and list header offset. Set it to the height of a sticky application bar when `scroll: "page"` lets the viewport own scrolling, so group, resource and day rows pin below that bar instead of underneath it. Leave it at `0px` in the default internal mode: a non-zero value lifts the sticky rows inside the calendar scroller and leaves content visibly scrolling above them.
 - `--calendar-resource-row-size` (default `3rem`) sets the minimum resource header height.
 - `--calendar-group-row-size` (defaults to the resource row size) sets the minimum group header height.
 
 Sticky offsets follow the rendered row heights, including borders and any extra height from custom header content.
 
 Overriding one variable moves the whole coupled set; an application compressing the header rows re-points nothing itself.
+
+### Page-owned scrolling
+
+`configure({ scroll: "page" })` removes the calendar's inner scrollport so long schedules flow in the document: the resource, group, day, month-weekday and list-day headers stick to the nearest ancestor scrollport (or the viewport), offset by `--calendar-sticky-top`. `scrollToTime()` and timed reveal move that same owner and subtract the resolved sticky offset, so a requested time or revealed event lands below the pinned header stack rather than underneath it; pointer autoscroll also follows that owner. Horizontal overflow must be carried by the same ancestor as vertical scrolling: a wrapper that declares only `overflow-x: auto` computes `overflow-y: auto` as well, becomes the sticky/scroll owner, and stops the headers from pinning to the viewport. A body that is itself the scroll container (`html { overflow: hidden }` with a scrolling `body`) is treated as the owner; plain document scrolling still uses the window. The default `"internal"` mode is unchanged: the calendar keeps its own `70vh` scroller.
 
 ### Unassigned events and global backgrounds
 

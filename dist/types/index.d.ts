@@ -2,6 +2,7 @@ import { CalendarViewElement, dates } from "./calendar-view.js";
 import { DEFAULT_LABELS, formatLabel, resolveLabels } from "./core/labels.js";
 import { queryOverlaps, rangesOverlap } from "./core/overlaps.js";
 export type CalendarConfig = import("./calendar-view.js").CalendarConfig;
+export type CalendarScrollMode = import("./calendar-view.js").CalendarScrollMode;
 export type CalendarData = import("./calendar-view.js").CalendarData;
 export type SourceQuery = import("./calendar-view.js").SourceQuery;
 export type ExternalDropMeta = import("./calendar-view.js").ExternalDropMeta;
@@ -14,6 +15,7 @@ export type EventContentInfo = import("./render/dom.js").EventContentInfo;
 export type DayHeaderContentInfo = import("./render/dom.js").DayHeaderContentInfo;
 export type ResourceHeaderContentInfo = import("./render/dom.js").ResourceHeaderContentInfo;
 export type ResourceGroupContentInfo = import("./render/dom.js").ResourceGroupContentInfo;
+export type CornerContentInfo = import("./render/dom.js").CornerContentInfo;
 export type SlotLabelContentInfo = import("./render/dom.js").SlotLabelContentInfo;
 export type MoreLinkContentInfo = import("./render/dom.js").MoreLinkContentInfo;
 export type BackgroundContentInfo = import("./render/dom.js").BackgroundContentInfo;
@@ -24,6 +26,7 @@ export type BackgroundContentInfo = import("./render/dom.js").BackgroundContentI
  * reaching into a subpath the exports map does not expose.
  *
  * @typedef {import("./calendar-view.js").CalendarConfig} CalendarConfig
+ * @typedef {import("./calendar-view.js").CalendarScrollMode} CalendarScrollMode
  * @typedef {import("./calendar-view.js").CalendarData} CalendarData
  * @typedef {import("./calendar-view.js").SourceQuery} SourceQuery
  * @typedef {import("./calendar-view.js").ExternalDropMeta} ExternalDropMeta
@@ -36,6 +39,7 @@ export type BackgroundContentInfo = import("./render/dom.js").BackgroundContentI
  * @typedef {import("./render/dom.js").DayHeaderContentInfo} DayHeaderContentInfo
  * @typedef {import("./render/dom.js").ResourceHeaderContentInfo} ResourceHeaderContentInfo
  * @typedef {import("./render/dom.js").ResourceGroupContentInfo} ResourceGroupContentInfo
+ * @typedef {import("./render/dom.js").CornerContentInfo} CornerContentInfo
  * @typedef {import("./render/dom.js").SlotLabelContentInfo} SlotLabelContentInfo
  * @typedef {import("./render/dom.js").MoreLinkContentInfo} MoreLinkContentInfo
  * @typedef {import("./render/dom.js").BackgroundContentInfo} BackgroundContentInfo

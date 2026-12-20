@@ -216,8 +216,8 @@
   var isoCalendarId = "iso8601";
   var gregoryCalendarId = "gregory";
   var gregoryEraOrigins = {
-    bce: -1,
-    ce: 0
+    "bce": -1,
+    "ce": 0
   };
   function normalizeEraName(era) {
     const normalized = era.normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -1664,21 +1664,21 @@
     return hash;
   }
   var timeZonePeriodDaysByName = {
-    El_Aaiun: 16,
-    Tucuman: 12,
-    Tirane: 11,
-    Riga: 10,
-    Simferopol: 9,
-    Vienna: 9,
-    Tunis: 8,
-    Boa_Vista: 6,
-    Fortaleza: 6,
-    Maceio: 6,
-    Noronha: 6,
-    Recife: 6,
-    Gaza: 6,
-    Hebron: 6,
-    DeNoronha: 6
+    "El_Aaiun": 16,
+    "Tucuman": 12,
+    "Tirane": 11,
+    "Riga": 10,
+    "Simferopol": 9,
+    "Vienna": 9,
+    "Tunis": 8,
+    "Boa_Vista": 6,
+    "Fortaleza": 6,
+    "Maceio": 6,
+    "Noronha": 6,
+    "Recife": 6,
+    "Gaza": 6,
+    "Hebron": 6,
+    "DeNoronha": 6
   };
   var minPossibleTransitionSec = -4000000000;
   function refineTimeDisplayTuple(options, maxSmallestUnit = 4) {
@@ -1765,14 +1765,14 @@
     const subsecNanoString = formatSubsecNano(subsecNano, subsecDigits);
     const forceSec = subsecDigits >= 0 || !sign || subsecNanoString;
     return (sign < 0 ? "-" : "") + "P" + formatDurationFragments({
-      Y: formatDurationNumber(abs.years),
-      M: formatDurationNumber(abs.months),
-      W: formatDurationNumber(abs.weeks),
-      D: formatDurationNumber(abs.days)
+      "Y": formatDurationNumber(abs.years),
+      "M": formatDurationNumber(abs.months),
+      "W": formatDurationNumber(abs.weeks),
+      "D": formatDurationNumber(abs.days)
     }) + (hours || minutes || wholeSec || forceSec ? "T" + formatDurationFragments({
-      H: formatDurationNumber(hours),
-      M: formatDurationNumber(minutes),
-      S: formatDurationNumber(wholeSec, forceSec) + subsecNanoString
+      "H": formatDurationNumber(hours),
+      "M": formatDurationNumber(minutes),
+      "S": formatDurationNumber(wholeSec, forceSec) + subsecNanoString
     }) : "");
   }
   function formatDurationFragments(fragObj) {
@@ -4672,6 +4672,35 @@
     return { fragment, update, dispose: () => {} };
   }
 
+  // src/render/scrollport.js
+  function findScrollOwner(element) {
+    const document2 = element.ownerDocument;
+    const root = document2.documentElement;
+    const body = document2.body;
+    let node = element.parentElement;
+    while (node && node !== body && node !== root) {
+      const overflowY = getComputedStyle(node).overflowY;
+      if (overflowY !== "visible" && overflowY !== "clip")
+        return node;
+      node = node.parentElement;
+    }
+    if (body && root) {
+      const rootOverflow = getComputedStyle(root).overflowY;
+      const bodyOverflow = getComputedStyle(body).overflowY;
+      if ((rootOverflow === "hidden" || rootOverflow === "clip") && bodyOverflow !== "visible" && bodyOverflow !== "clip") {
+        return body;
+      }
+    }
+    return window;
+  }
+  function stickyTop(scroller) {
+    const row = scroller.querySelector(":scope > .cv-group-row, :scope > .cv-resource-row, :scope > .cv-grid > .cv-day-header");
+    if (!row)
+      return 0;
+    const top = Number.parseFloat(getComputedStyle(row).top);
+    return Number.isFinite(top) ? top : 0;
+  }
+
   // src/render/sticky-headers.js
   function observeStickyHeaders(scroller) {
     const resourceRow = scroller.querySelector(":scope > .cv-resource-row");
@@ -4699,7 +4728,7 @@
     if (!Number.isFinite(minutes) || !Number.isFinite(step) || step <= 0) {
       throw new TypeError("minutes and step must be finite; step must be > 0");
     }
-    const epsilon = 0.000000001;
+    const epsilon = 1e-9;
     const ratio = minutes / step;
     const snapped = mode === "floor" ? Math.floor(ratio + epsilon) : mode === "ceil" ? Math.ceil(ratio - epsilon) : Math.round(ratio);
     return snapped * step;
@@ -5579,10 +5608,30 @@
   }
 
   // src/render/autoscroll.js
-  function createAutoscroller(scroller, { edge = 48, speed = 12, onScroll } = {}) {
+  function createAutoscroller(scroller, { edge = 48, speed = 12, onScroll, page = false } = {}) {
+    const owner = page ? findScrollOwner(scroller) : scroller;
     let deltaX = 0;
     let deltaY = 0;
     let frame = 0;
+    const bounds = () => {
+      if (owner instanceof Window) {
+        const root = scroller.ownerDocument.documentElement;
+        return { left: 0, top: stickyTop(scroller), right: root.clientWidth, bottom: root.clientHeight };
+      }
+      const rect = owner.getBoundingClientRect();
+      const left = rect.left + owner.clientLeft;
+      const top = rect.top + owner.clientTop;
+      return { left, top, right: left + owner.clientWidth, bottom: top + owner.clientHeight };
+    };
+    const position = () => owner instanceof Window ? { left: window.scrollX, top: window.scrollY } : { left: owner.scrollLeft, top: owner.scrollTop };
+    const advance = (dx, dy) => {
+      if (owner instanceof Window) {
+        window.scrollBy(dx, dy);
+        return;
+      }
+      owner.scrollLeft += dx;
+      owner.scrollTop += dy;
+    };
     const cancel = () => {
       if (frame === 0)
         return;
@@ -5596,16 +5645,16 @@
         frame = 0;
         return;
       }
-      const { scrollTop, scrollLeft } = scroller;
-      scroller.scrollTop = scrollTop + deltaY;
-      scroller.scrollLeft = scrollLeft + deltaX;
+      const before = position();
+      advance(deltaX, deltaY);
+      const after = position();
       frame = requestAnimationFrame(tick);
-      if (onScroll && (scroller.scrollTop !== scrollTop || scroller.scrollLeft !== scrollLeft))
+      if (onScroll && (after.left !== before.left || after.top !== before.top))
         onScroll();
     };
     return {
       update(clientX, clientY) {
-        const rect = scroller.getBoundingClientRect();
+        const rect = page ? bounds() : scroller.getBoundingClientRect();
         const nextY = clientY < rect.top + edge ? -speed : clientY > rect.bottom - edge ? speed : 0;
         const nextX = clientX < rect.left + edge ? -speed : clientX > rect.right - edge ? speed : 0;
         if (nextX === deltaX && nextY === deltaY)
@@ -5639,6 +5688,7 @@
     defaultDuration,
     snapStep,
     timeZone,
+    pageScroll = false,
     host
   }) {
     let externalGhost = null;
@@ -5907,8 +5957,9 @@
           return;
         }
         const scroller = root.closest(".cv-scroller");
-        if (!externalAutoscroll && scroller)
-          externalAutoscroll = createAutoscroller(scroller);
+        if (!externalAutoscroll && scroller) {
+          externalAutoscroll = createAutoscroller(scroller, { page: pageScroll });
+        }
         externalAutoscroll?.update(x, y);
         paintExternalGhost(resolveExternal(x, y));
       },
@@ -5972,6 +6023,7 @@
     dayHeaderContent,
     resourceHeaderContent,
     resourceGroupContent,
+    cornerContent,
     slotLabelContent
   }) {
     const fragment = document.createDocumentFragment();
@@ -5998,7 +6050,15 @@
         groupRow.style.gridTemplateColumns = gridTemplate;
         const corner = document.createElement("div");
         corner.className = "cv-group-corner";
-        corner.setAttribute("aria-hidden", "true");
+        const customCorner = cornerContent?.({
+          corner: "group",
+          resources: orderedResources,
+          dates,
+          view,
+          element: corner
+        });
+        if (!applyContent(corner, customCorner))
+          corner.setAttribute("aria-hidden", "true");
         groupRow.append(corner);
         for (const section of declaredSections) {
           const group = section.group;
@@ -6018,7 +6078,15 @@
       resourceRow.style.gridTemplateColumns = gridTemplate;
       const corner = document.createElement("div");
       corner.className = "cv-resource-corner";
-      corner.setAttribute("aria-hidden", "true");
+      const customCorner = cornerContent?.({
+        corner: "resource",
+        resources: orderedResources,
+        dates,
+        view,
+        element: corner
+      });
+      if (!applyContent(corner, customCorner))
+        corner.setAttribute("aria-hidden", "true");
       resourceRow.append(corner);
       for (const resource of orderedResources) {
         const header = document.createElement("div");
@@ -6594,7 +6662,7 @@
         let pointerX = nativeEvent.clientX;
         let pointerY = nativeEvent.clientY;
         const scroller = body.closest(".cv-scroller");
-        const autoscroll = scroller ? createAutoscroller(scroller, { onScroll: paintDragTarget }) : null;
+        const autoscroll = scroller ? createAutoscroller(scroller, { page: options.scroll === "page", onScroll: paintDragTarget }) : null;
         let mirror = null;
         let dragKey = `${columnIndex}:${item.start}`;
         let dragRevision = host.getInteractionRevision();
@@ -7083,6 +7151,7 @@
       defaultDuration,
       snapStep,
       timeZone,
+      pageScroll: options.scroll === "page",
       host
     }));
     host.setNowIndicatorCleanup(startNowIndicator({
@@ -7120,6 +7189,21 @@
       throw new TypeError(`configure: ${name} must resolve to a positive whole number of minutes`);
     }
   }
+  function applyTimeScroll(scroller, top, mode) {
+    if (mode !== "page") {
+      scroller.scrollTop = top;
+      return;
+    }
+    const offset = Math.max(0, top - stickyTop(scroller));
+    const owner = findScrollOwner(scroller);
+    const rect = scroller.getBoundingClientRect();
+    if (owner instanceof Window) {
+      window.scrollTo(window.scrollX, window.scrollY + rect.top + offset);
+      return;
+    }
+    const ownerRect = owner.getBoundingClientRect();
+    owner.scrollTop += rect.top - (ownerRect.top + owner.clientTop) + offset;
+  }
   function validateConfigOptions(options) {
     const entries = options;
     for (const name of ["eventSource", "backgroundSource"]) {
@@ -7127,7 +7211,7 @@
         throw new TypeError(`configure: ${name} was removed; use source`);
       }
     }
-    const present = (name) => (name in options) && options[name] != null;
+    const present = (name) => name in options && options[name] != null;
     if (present("pxPerMinute"))
       requirePositiveNumber("pxPerMinute", options.pxPerMinute);
     if (present("slotLabelInterval"))
@@ -7163,6 +7247,9 @@
     }
     if (present("editable") && typeof options.editable !== "boolean") {
       throw new TypeError("configure: editable must be a boolean");
+    }
+    if (present("scroll") && options.scroll !== "internal" && options.scroll !== "page") {
+      throw new TypeError('configure: scroll must be "internal" or "page"');
     }
     if (present("allDaySlot") && typeof options.allDaySlot !== "boolean") {
       throw new TypeError("configure: allDaySlot must be a boolean");
@@ -7203,6 +7290,7 @@
       "dayHeaderContent",
       "resourceHeaderContent",
       "resourceGroupContent",
+      "cornerContent",
       "slotLabelContent",
       "moreLinkContent",
       "backgroundContent",
@@ -7222,6 +7310,7 @@
     slotMax: "18:00",
     slotLabelInterval: 60,
     pxPerMinute: 1.8,
+    scroll: "internal",
     snapDuration: Temporal2.Duration.from({ minutes: 15 }),
     defaultTimedEventDuration: Temporal2.Duration.from({ minutes: 30 })
   };
@@ -7463,8 +7552,8 @@
             if (target === null || !this.isConnected)
               return;
             const pending = this.querySelector(".cv-scroller");
-            if (pending)
-              pending.scrollTop = target;
+            if (pending instanceof HTMLElement)
+              applyTimeScroll(pending, target, this.#options().scroll);
           }, () => {
             this.#pendingScrollTop = null;
           });
@@ -7472,7 +7561,7 @@
         this.#pendingScrollTop = top;
         return top;
       }
-      scroller.scrollTop = top;
+      applyTimeScroll(scroller, top, options.scroll);
       return top;
     }
     getEventById(id) {
@@ -8068,6 +8157,7 @@
         locale: this.#resolveLocale(),
         labels: resolveLabels(this.#config.labels),
         editable: this.#config.editable,
+        scroll: this.#config.scroll ?? DEFAULTS.scroll,
         slotMin: bounds.slotMin,
         slotMax: bounds.slotMax,
         slotLabelInterval: this.#config.slotLabelInterval ?? DEFAULTS.slotLabelInterval,
@@ -8112,10 +8202,8 @@
         const status = this.querySelector(":scope > .cv-status") ?? document.createElement("p");
         status.className = "cv-status";
         status.setAttribute("role", "status");
-        this.replaceChildren();
-        this.dataset.view = this.view;
         const scroller = document.createElement("div");
-        scroller.className = "cv-scroller";
+        scroller.className = options.scroll === "page" ? "cv-scroller cv-scroller-page" : "cv-scroller";
         scroller.setAttribute("role", "region");
         scroller.setAttribute("aria-label", options.labels.calendarRegion);
         if (renderer === "month") {
@@ -8182,16 +8270,17 @@
             dayHeaderContent: this.#config.dayHeaderContent,
             resourceHeaderContent: this.#config.resourceHeaderContent,
             resourceGroupContent: this.#config.resourceGroupContent,
+            cornerContent: this.#config.cornerContent,
             slotLabelContent: this.#config.slotLabelContent
           });
           scroller.append(grid.fragment);
           this.#activeRenderer = { kind: "timeGrid", instance: grid };
         }
-        this.append(scroller);
+        this.dataset.view = this.view;
+        this.replaceChildren(scroller, status);
         this.#stopHeaderObservation = observeStickyHeaders(scroller);
         scroller.scrollTop = scrollTop;
         scroller.scrollLeft = scrollLeft;
-        this.append(status);
       }
       if (focusKey && focusRoot.activeElement !== active) {
         const target = [...this.querySelectorAll("[data-focus-key]")].find((node) => node.dataset.focusKey === focusKey);

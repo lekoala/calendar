@@ -89,6 +89,7 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @property {Temporal.Duration | { minutes: number }} [defaultTimedEventDuration]
  * @property {number} [slotLabelInterval] minutes between axis labels (default 60)
  * @property {boolean} [allDaySlot] show the all-day lane when it has content (default true)
+ * @property {"internal" | "page"} [scroll] scroll owner: "internal" (default) or the page/ancestor in "page" mode
  */
 
 /**
@@ -114,6 +115,7 @@ import { startPointerGesture } from "./pointer-gesture.js";
  * @param {import("./dom.js").DayHeaderContent} [input.dayHeaderContent]
  * @param {import("./dom.js").ResourceHeaderContent} [input.resourceHeaderContent]
  * @param {import("./dom.js").ResourceGroupContent} [input.resourceGroupContent]
+ * @param {import("./dom.js").CornerContent} [input.cornerContent]
  * @param {import("./dom.js").SlotLabelContent} [input.slotLabelContent]
  * @returns {import("./dom.js").CalendarRenderer}
  */
@@ -131,6 +133,7 @@ export function renderTimeGrid({
   dayHeaderContent,
   resourceHeaderContent,
   resourceGroupContent,
+  cornerContent,
   slotLabelContent,
 }) {
   const fragment = document.createDocumentFragment();
@@ -179,7 +182,14 @@ export function renderTimeGrid({
       groupRow.style.gridTemplateColumns = gridTemplate;
       const corner = document.createElement("div");
       corner.className = "cv-group-corner";
-      corner.setAttribute("aria-hidden", "true");
+      const customCorner = cornerContent?.({
+        corner: "group",
+        resources: orderedResources,
+        dates,
+        view,
+        element: corner,
+      });
+      if (!applyContent(corner, customCorner)) corner.setAttribute("aria-hidden", "true");
       groupRow.append(corner);
       for (const section of declaredSections) {
         const group = /** @type {import("../core/model.js").NormalizedResourceGroup} */ (section.group);
@@ -198,7 +208,14 @@ export function renderTimeGrid({
     resourceRow.style.gridTemplateColumns = gridTemplate;
     const corner = document.createElement("div");
     corner.className = "cv-resource-corner";
-    corner.setAttribute("aria-hidden", "true");
+    const customCorner = cornerContent?.({
+      corner: "resource",
+      resources: orderedResources,
+      dates,
+      view,
+      element: corner,
+    });
+    if (!applyContent(corner, customCorner)) corner.setAttribute("aria-hidden", "true");
     resourceRow.append(corner);
     for (const resource of orderedResources) {
       const header = document.createElement("div");
@@ -1014,7 +1031,9 @@ export function renderTimeGrid({
       let pointerX = nativeEvent.clientX;
       let pointerY = nativeEvent.clientY;
       const scroller = body.closest(".cv-scroller");
-      const autoscroll = scroller ? createAutoscroller(scroller, { onScroll: paintDragTarget }) : null;
+      const autoscroll = scroller
+        ? createAutoscroller(scroller, { page: options.scroll === "page", onScroll: paintDragTarget })
+        : null;
       /** @type {HTMLButtonElement | null} */
       let mirror = null;
       // Last evaluated destination (`column:start`) and its policy
@@ -1612,6 +1631,7 @@ export function renderTimeGrid({
       defaultDuration,
       snapStep,
       timeZone,
+      pageScroll: options.scroll === "page",
       host,
     }),
   );
